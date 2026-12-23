@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Hub fixture</title>
+<style>html,body{margin:0;height:100%;background:#222;color:#fff;font-family:sans-serif}iframe{width:100%;height:calc(100% - 2em);border:0}</style></head>
+<body>
+<div id="log">Hub fixture: pretends to be a hub for testing the bridge.</div>
+<iframe id="game" src="../index.html"></iframe>
+<script>
+// Answers the game like the switch hub does (switch/docs/PROTOCOL.md) and records what it sends.
+window.received = [];
+const frame = document.getElementById('game');
+window.hubSettings = {
+  scan: { autoScan: true, scanInterval: 3000, parking: 'chosen', spaceBrake: true, waitForSpeech: false },
+  voice: { ttsEnabled: false },
+  display: { highContrast: true, largeText: false, reducedMotion: true, highlight: 'cyan' },
+};
+addEventListener('message', e => {
+  if (e.source !== frame.contentWindow) return;
+  received.push(e.data);
+  const t = e.data && e.data.type;
+  const reply = (type, settings) => frame.contentWindow.postMessage({ type, settings }, location.origin);
+  if (t === 'narbe-scan-settings-request') reply('narbe-scan-settings-changed', hubSettings.scan);
+  if (t === 'narbe-voice-settings-request') reply('narbe-voice-settings-changed', hubSettings.voice);
+  if (t === 'switch-hub-display-settings-request') reply('switch-hub-display-settings-changed', hubSettings.display);
+  if (e.data && e.data.action === 'focusBackButton') document.getElementById('log').textContent = 'Game asked to close (focusBackButton).';
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+// The rules of Broom, Stop! Pure functions: no screen, no clock, no randomness.
+// step(room, spell, state) gives the next state and what happened to each broom.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.BroomRules = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const WORDS = ['fetch', 'pour', 'left', 'right', 'stop'];
+
+  // 'W+T2 . T1' -> [{well, tub}]: W is a well, T2 is a tub that needs two buckets, . is an empty tile.
+  function parseLane(text) {
+    return text.trim().split(/\s+/).map(t => {
+      const tile = { well: false, tub: 0 };
+      for (const part of t.split('+')) {
+        if (part === 'W') tile.well = true;
+        else if (/^T[1-9]$/.test(part)) tile.tub = Number(part[1]);
+        else if (part !== '.') throw new Error('Unknown tile: ' + t);
+      }
+      return tile;
+    });
+  }
+
+  function newState(room) {
+    return {
+      brooms: room.lanes.map(l => ({ at: l.start - 1, full: !!l.full, fill: l.tiles.map(() => 0) })),
+      pointer: 0, outcome: null,   // outcome: null, 'win', 'early' or 'spill'
+    };
+  }
+
+  // One broom, one word. Events: fill, already-full, no-well, move, wall, pour, spill, empty, no-tub, stop.
+  function act(lane, broom, word) {
+    const tile = lane.tiles[broom.at], b = { at: broom.at, full: broom.full, fill: broom.fill.slice() };
+    const ev = (type, more) => ({ broom: b, event: { type, tile: broom.at, ...more } });
+    if (word === 'stop') return ev('stop');
+    if (word === 'fetch') {
+      if (!tile.well) return ev('no-well');
+      if (b.full) return ev('already-full');
+      b.full = true; return ev('fill');
+    }
+    if (word === 'left' || word === 'right') {
+      const to = b.at + (word === 'left' ? -1 : 1);
+      if (to < 0 || to >= lane.tiles.length) return ev('wall', { dir: word });
+      b.at = to; return ev('move', { dir: word });
+    }
+    if (word === 'pour') {
+      if (!b.full) return ev('empty');
+      if (!tile.tub) return ev('no-tub');
+      b.full = false;
+      if (b.fill[b.at] >= tile.tub) return ev('spill');
+      b.fill[b.at]++;
+      return ev('pour', { fill: b.fill[b.at], needs: tile.tub });
+    }
+    throw new Error('Unknown word: ' + word);
+  }
+
+  // Every tub that is not full yet.
+  function shortfall(room, state) {
+    const out = [];
+    room.lanes.forEach((l, i) => l.tiles.forEach((t, j) => {
+      if (t.tub && state.brooms[i].fill[j] < t.tub) out.push({ lane: i, tile: j, fill: state.brooms[i].fill[j], needs: t.tub });
+    }));
+    return out;
+  }
+
+  // Both brooms act on the same word from the same moment. After a halt or a spill nothing more can
+  // happen, and the pointer stays on the word that ended the test.
+  function step(room, spell, state) {
+    if (state.outcome) return { state, word: null, events: [] };
+    const word = spell[state.pointer];
+    const done = room.lanes.map((l, i) => act(l, state.brooms[i], word));
+    const next = { brooms: done.map(d => d.broom), pointer: state.pointer, outcome: null };
+    const events = done.map(d => d.event);
+    if (word === 'stop') next.outcome = shortfall(room, next).length ? 'early' : 'win';
+    else if (events.some(e => e.type === 'spill')) next.outcome = 'spill';
+    else next.pointer = (state.pointer + 1) % spell.length;
+    return { state: next, word, events };
+  }
+
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  // A test of one spell, with every step kept so that any of them can be undone.
+  function newTest(room, spell) { return { room, spell: spell.slice(), state: newState(room), last: null, past: [] }; }
+  function stepTest(t) {
+    if (t.state.outcome) return false;
+    const r = step(t.room, t.spell, t.state), at = t.state.pointer;
+    const repeated = !r.state.outcome && (same(r.state, t.state) || t.past.some(p => same(p.state, r.state)));
+    t.past.push({ state: t.state, last: t.last });
+    t.state = r.state; t.last = { word: r.word, at, events: r.events, repeated };
+    return true;
+  }
+  function undoTest(t) {
+    const p = t.past.pop(); if (!p) return false;
+    t.state = p.state; t.last = p.last; return true;
+  }
+
+  function blankSpell(room) { return room.starter ? room.starter.slice() : Array(room.slots).fill('stop'); }
+  const validSpell = (room, s) => Array.isArray(s) && s.length === room.slots && s.every(w => WORDS.includes(w));
+
+  return { WORDS, parseLane, newState, step, shortfall, newTest, stepTest, undoTest, blankSpell, validSpell };
+});
