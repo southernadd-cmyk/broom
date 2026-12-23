@@ -2,8 +2,9 @@
 
 A puzzle game for one or two switches. Two enchanted brooms obey the same spell, but they start in different places, so the same word can do different things. Fill every tub exactly, then stop them. There are no time limits: the puzzle changes only when you choose Step.
 
-**Status: v0.1, the eight starter rooms (milestones M1 and M2 of [the plan](docs/PLAN.md)).** It is not listed on the Switch Game Hub, and has not been tried with physical switches yet. Setting `hubs.switch` in `hub.config.json` to true opts in once the game is published.
+**Status: v0.1, the eight starter rooms (milestones M1 and M2 of [the plan](docs/PLAN.md)).** It is not listed on the Switch Game Hub, and has not been tried with physical switches yet. Setting `hubs.switch` in `hub.config.json` to true opts in. A push to `main` runs the tests and publishes the game.
 
+- Play: https://southernadd-cmyk.github.io/broom/
 - Play locally: `node tools/serve.cjs`, then open http://localhost:8154
 - Rules, rooms, scanner and save tests: `npm test`
 - Real browser check: `node tools/check-browser.cjs ../switch` (under a minute; needs a folder with playwright and axe-core installed). It plays every room with key presses in both switch modes, and checks the layout at nine sizes. It is not a physical switch test.
