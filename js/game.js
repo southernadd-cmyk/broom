@@ -29,7 +29,8 @@
   const chapterOpen = c => { const k = ORDER.indexOf(c); return k === 0 || solvedIn(c) > 0 || solvedIn(ORDER[k - 1]) >= OPENS; };
   const isOpen = i => chapterOpen(ROOMS[i].chapter);
   { const i = ROOMS.findIndex(r => r.id === saved.current); if (i >= 0 && isOpen(i)) progress.current = saved.current; }
-  const saveProgress = () => store.write('progress', progress);
+  const saveProgress = () => { store.write('progress', progress); achieve(); };
+  const achieve = () => hub.achieve(BroomAchievements.signals(progress.done, ROOMS, CHAPTERS), store.profile);
 
   // ── Display ───────────────────────────────────────────────
   const HIGHLIGHTS = { yellow: '#ffd23f', cyan: '#3fe0ff', white: '#ffffff', pink: '#ff7ad9' };
@@ -387,7 +388,7 @@
 
   window.addEventListener('resize', () => { if (play) play.W = 0; paint(); });
   BroomSkin.apply(document.documentElement);
-  hub.start();
+  hub.start(); achieve();
   document.body.className = 'page title';
   // On a slow device the picture is simpler and redrawn less often. The puzzle is the same.
   Scene.ready.then(() => { if (Scene.probe(ROOMS[0], R.newState(ROOMS[0])) > 11) { Scene.slow(); pace = 70; } applyDisplay(); showMain(); requestAnimationFrame(frame); });
