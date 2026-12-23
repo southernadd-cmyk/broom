@@ -2,12 +2,12 @@
 
 A puzzle game for one or two switches. Two enchanted brooms obey the same spell, but they start in different places, so the same word can do different things. Some words of each spell are sealed; fill the gaps so that every tub is exactly full, then stop. There are no time limits. Run plays the whole spell from one press, and Step says one word at a time.
 
-**Status: v0.8, 42 rooms: six in each of seven chapters.** Solving any two rooms in a chapter opens the next one. The new rules, used alone and then together, are: spells with no Stop that must loop (`room.loop`), and a broom that hears left as right (`lane.mirror`). It follows [the plan](docs/PLAN.md), except that some words are sealed, editing and testing share one screen, and Run was added, all after the first playtest. It is listed on the Switch Game Hub: `hubs.switch` in `hub.config.json` opts in. It has not been tried with physical switches yet. A push to `main` runs the tests and publishes the game.
+**Status: v0.8, 42 rooms: six in each of seven chapters.** Solving any two rooms in a chapter opens the next one. The new rules, used alone and then together, are: spells with no Stop that must loop (`room.loop`), and a broom that hears left as right (`lane.mirror`). It follows [the plan](docs/PLAN.md), except that some words are sealed, editing and testing share one screen, and Run was added, all after the first playtest. It is listed on the Switch Game Hub: `hubs.switch` in `hub.config.json` opts in. It has been tested with one and two physical switches, using a [Pretorian SimplyWorks Switch Set](https://www.pretorianuk.com/simplyworks-switch-set/) (December 2026). A push to `main` runs the tests and publishes the game.
 
 - Play: https://southernadd-cmyk.github.io/broom/
 - Play locally: `node tools/serve.cjs`, then open http://localhost:8154
 - Rules, rooms, scanner and save tests: `npm test`
-- Real browser check: `node tools/check-browser.cjs ../switch` (about a minute, or set `CHECK_ONLY` and `CHECK_PORT` to run parts side by side; needs a folder with playwright and axe-core installed). It plays every room with key presses in both switch modes, and checks the layout at nine sizes. It is not a physical switch test.
+- Real browser check: `node tools/check-browser.cjs ../switch` (about a minute, or set `CHECK_ONLY` and `CHECK_PORT` to run parts side by side; needs a folder with playwright and axe-core installed). It plays every room with key presses in both switch modes, and checks the layout at nine sizes.
 - Check rooms while writing them: `npm run solve`
 
 ## Where things are
