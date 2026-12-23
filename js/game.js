@@ -35,7 +35,7 @@
   const largeText = () => display.text ?? !!hub.display.largeText;
   const moving = () => display.motion ?? !(hub.display.reducedMotion || media('(prefers-reduced-motion: reduce)'));
   function applyDisplay() {
-    const root = document.documentElement;
+    const root = document.documentElement; root.classList.toggle('motion', moving());
     root.classList.toggle('hc', highContrast()); root.classList.toggle('large-text', largeText());
     const c = HIGHLIGHTS[hub.display.highlight]; if (c) root.style.setProperty('--highlight', c); else root.style.removeProperty('--highlight');
     if (current) paint();
@@ -63,16 +63,20 @@
     for (const e of document.querySelectorAll('.scan-hi, .scan-paused')) e.classList.remove('scan-hi', 'scan-paused');
     const item = s.items[s.index];
     if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); item.el.scrollIntoView({ block: 'nearest' }); }
+    document.body.classList.toggle('idle', !item);
     $('scan-status').textContent = item ? item.label : s.parked ? 'Parked. Press Enter to start scanning.' : scan.mode === 'auto' ? 'Scanning' : 'Space to scan';
   }
 
   // ── Showing a screen ──────────────────────────────────────
   // show({title, goal, paragraphs, choices: [{id, label, speak, icon, disabled, act}], cards: act(slot), room, won, wide, name, keepId, say, redraw})
-  let current = null;
+  let current = null, lastPlace = null;
   function show(spec) {
     current = spec;
     const cls = document.body.classList;
-    cls.toggle('room', !!spec.room); cls.toggle('won', !!spec.won); cls.toggle('page', !spec.room); cls.toggle('wide', !!spec.wide); cls.toggle('title', !!spec.isTitle);
+    cls.toggle('room', !!spec.room); cls.toggle('won', !!spec.won); cls.toggle('failed', !!spec.failed); cls.toggle('rooms', !!spec.rooms);
+    // A new place fades in; within a room only the choices change.
+    const place = spec.room ? 'room ' + play.i : spec.title, fresh = place !== lastPlace; lastPlace = place;
+    if (!spec.redraw) for (const [e, name] of [[$('screen'), fresh ? 'enter' : ''], [$('choices'), fresh ? '' : 'swap']]) { e.classList.remove('enter', 'swap'); if (name) { void e.offsetWidth; e.classList.add(name); } } cls.toggle('page', !spec.room); cls.toggle('wide', !!spec.wide); cls.toggle('title', !!spec.isTitle);
     $('screen-title').textContent = spec.title; document.title = spec.isTitle ? 'Broom, Stop!' : spec.title + ' · Broom, Stop!';
     $('goal').textContent = spec.goal || '';
     $('body').replaceChildren(...(spec.paragraphs || []).map(t => typeof t === 'string' ? el('p', t) : el('p', t.note, 'note'))); $('body').hidden = !(spec.paragraphs || []).length;
@@ -80,6 +84,8 @@
     const buttons = spec.choices.map(c => {
       const b = el('button', undefined, 'btn'); b.type = 'button'; b.disabled = !!c.disabled;
       if (c.main) b.classList.add('main');
+      if (c.solved) b.classList.add('solved');
+      if (c.picture) { const cv = el('canvas'); cv.setAttribute('aria-hidden', 'true'); c.picture(cv); b.append(cv); }
       if (c.icon) { const im = el('img'); im.alt = ''; im.src = Scene.icon(c.icon); b.append(im); }
       b.append(el('span', c.label));
       return item(b, c);
@@ -111,28 +117,33 @@
     s.style.setProperty('--n', n); s.style.setProperty('--narrow', narrow); s.className = n < 8 ? 'short' : n > 8 ? 'long' : '';
     s.replaceChildren(...t.spell.map((w, i) => {
       const gap = play.room.spell[i] === null, active = gap && spec.cards, li = el('li', undefined, gap ? 'gap' : 'sealed'), card = el(active ? 'button' : 'div', undefined, 'card'), im = el('img'); im.alt = ''; im.src = Scene.icon(w || 'gap');
-      card.append(el('span', i + 1, 'no'), im, el('b', w ? W.LABEL[w] : 'Gap')); if (!gap) card.append(el('span', 'Sealed', 'sr-only')); li.append(card);
+      card.append(el('span', i + 1, 'no'), im, el('b', w ? W.LABEL[w] : 'Gap')); if (!gap) card.append(el('span', 'Sealed', 'sr-only')); li.append(card); if (play.fresh === i) li.classList.add('fresh'); if (play.running && t.last && t.last.at === i) li.classList.add('spoken');
       if (play.picking === i) { li.classList.add('editing'); li.prepend(el('span', 'Choose', 'tab')); }
       else if (t.state.pointer === i && play.picking === null) { li.classList.add('next'); li.prepend(el('span', t.state.outcome ? 'Ended here' : 'Next', 'tab')); }
       if (active) { card.type = 'button'; items.push(item(card, { id: 'slot' + i, label: 'Word ' + (i + 1) + ': ' + (w ? W.LABEL[w] : 'gap'), act: () => spec.cards(i) })); }
       return li;
     }));
-    return items;
+    play.fresh = null; return items;
   }
   // The lanes are built once for each room, then only their words and pictures change.
   function buildLanes() {
     $('lanes').replaceChildren(...play.room.lanes.map((l, i) => {
       const f = el('figure', undefined, 'lane'), who = el('div', undefined, 'who'), view = el('div', undefined, 'view'), c = el('canvas'); c.setAttribute('role', 'img');
-      who.append(el('b', W.name(play.room, i)), el('span')); view.append(c); f.append(who, view, el('p', undefined, 'result')); return f;
+      who.append(el('b', W.name(play.room, i), l.broom), el('span')); view.append(c); f.append(who, view, el('p', undefined, 'result')); return f;
     }));
   }
   function paint(time = performance.now() / 1000) {
-    if (document.body.classList.contains('title')) { Scene.drawTitle($('picture'), moving() ? time : 0, allDone()); return; }
-    if (!play || !document.body.classList.contains('room')) { if (!document.body.classList.contains('wide')) Scene.drawTitle($('picture'), moving() ? time : 0, pageDry); return; }
+    if (!document.body.classList.contains('room')) {
+      // The workshop fills the page. On wide screens the desk sits left of centre, beside the menu.
+      const c = $('picture'), box = c.getBoundingClientRect(); if (!box.width) return;
+      const W = Math.min(440, Math.max(210, Math.round(180 * box.width / box.height))), cls = document.body.classList, beside = innerWidth >= 760 && !cls.contains('wide');
+      Scene.drawTitle(c, moving() && !cls.contains('wide') ? time : 0, cls.contains('title') ? allDone() : pageDry, { W, at: Math.round(beside ? Math.max(106, W * .345) : W / 2), height: box.height * (window.devicePixelRatio || 1) }); return;
+    }
     const state = play.test.state, a = play.anim, t = a ? Math.min(1, (performance.now() - a.at) / a.ms) : 1;
     [...$('lanes').children].forEach((f, i) => {
-      const c = f.querySelector('canvas'), box = c.parentNode;
-      Scene.drawLane(c, { aspect: box.clientWidth / (box.clientHeight || 1), height: box.clientHeight * (window.devicePixelRatio || 1), room: play.room, lane: i, before: a ? a.before : state, after: state, event: play.test.last ? play.test.last.events[i] : null, outcome: state.outcome, t, time: moving() ? time : 0, contrast: highContrast() });
+      const c = f.querySelector('canvas'), box = c.parentNode; if (!box.clientHeight) return;
+      play.W = play.W || Scene.widthFor(play.room, box.clientWidth / box.clientHeight);
+      Scene.drawLane(c, { W: play.W, aspect: box.clientWidth / box.clientHeight, height: box.clientHeight * (window.devicePixelRatio || 1), room: play.room, lane: i, before: a ? a.before : state, after: state, event: play.test.last ? play.test.last.events[i] : null, outcome: state.outcome, since: moving() ? (performance.now() - play.since) / 1000 : 99, t, time: moving() ? time : 0, contrast: highContrast() });
     });
   }
   let pageDry = false;
@@ -147,19 +158,19 @@
     $('status').textContent = say.text; Scene.drawFace($('face'), say.who, say.mood);
   }
   // One loop draws movement; it never decides anything. With reduced motion it only draws on change.
-  let lastDraw = 0;
+  let lastDraw = 0, pace = 30;
   function frame(now) {
     requestAnimationFrame(frame);
     if (play && play.anim && now - play.anim.at >= play.anim.ms) { play.anim = null; paint(); return; }
-    if (!moving() || document.hidden) return;
-    if ((play && play.anim) || now - lastDraw > 80) { lastDraw = now; paint(); }
+    if (!moving() || document.hidden || document.body.classList.contains('wide')) return;
+    if ((play && play.anim) || now - lastDraw > pace) { lastDraw = now; paint(); }
   }
 
   const roomTitle = i => 'Room ' + (i + 1) + ': ' + ROOMS[i].name;
   const unfilled = () => play.test.spell.indexOf(null);
   function enter(i) {
     const room = ROOMS[i];
-    play = { i, room, test: R.newTest(room, progress.spells[room.id] || room.spell), picking: null, running: false, anim: null };
+    play = { i, room, test: R.newTest(room, progress.spells[room.id] || room.spell), picking: null, running: false, anim: null, fresh: null, since: 0 };
     progress.current = room.id; saveProgress(); buildLanes();
     // The first gap is lit at once (or Run, when there are none), so the first press already does something.
     const g = unfilled(); showRoom({ keepId: g < 0 ? 'run' : 'slot' + g, say: roomTitle(i) + '. ' + room.goal + ' ' + room.story + (g < 0 ? ' Run.' : ' Word ' + (g + 1) + ', gap.') });
@@ -173,7 +184,7 @@
     const choices = end === 'win' ? [play.i === ROOMS.length - 1 ? { id: 'next', main: true, label: 'Finish', act: showFinale } : { id: 'next', main: true, label: 'Next room', act: () => enter(play.i + 1) }, { id: 'again', label: 'Play again', act: replay }, menu]
       : [{ id: 'run', main: true, label: 'Run', act: run }, { id: 'step', label: 'Step' + (next ? ': ' + W.LABEL[next] : ''), act: oneStep }, ...(t.past.length ? [undo] : []), menu];
     drawWords(line);
-    show({ title: roomTitle(play.i), goal: play.room.goal, room: true, won: end === 'win', choices, cards: end === 'win' ? null : pick, keepId, say, redraw });
+    show({ title: end === 'win' ? 'Room solved!' : roomTitle(play.i), goal: end === 'win' ? 'Every tub is exactly full.' : play.room.goal, room: true, won: end === 'win', choices, cards: end === 'win' ? null : pick, keepId, say, redraw });
   }
   function replay() { play.test = R.newTest(play.room, play.test.spell); play.anim = null; showRoom({ say: 'Ready to play again.' }); }
 
@@ -187,7 +198,7 @@
     ] });
   }
   function write(slot, word) {
-    R.changeWord(play.test, slot, word); progress.spells[play.room.id] = play.test.spell.slice(); saveProgress();
+    R.changeWord(play.test, slot, word); play.fresh = slot; progress.spells[play.room.id] = play.test.spell.slice(); saveProgress();
     const said = 'Word ' + (slot + 1) + ', ' + W.LABEL[word] + '. ', rest = play.test.spell.indexOf(null, slot + 1), gap = rest >= 0 ? rest : unfilled();
     if (gap >= 0) pick(gap, said); else showRoom({ keepId: 'run', say: said + 'Run.' });
   }
@@ -196,7 +207,7 @@
   function takeStep() {
     const t = play.test, before = t.state; if (!R.stepTest(t)) return false;
     play.anim = moving() ? { before, at: performance.now(), ms: 640 } : null;
-    const end = t.state.outcome; sound.step(t.last.events, end);
+    const end = t.state.outcome; sound.step(t.last.events, end); play.since = performance.now();
     if (end === 'win') { if (!progress.done.includes(play.room.id)) progress.done.push(play.room.id); progress.current = (ROOMS[play.i + 1] || play.room).id; saveProgress(); }
     return true;
   }
@@ -205,7 +216,7 @@
   // spell, with the highlight on the gap nearest to the word that ended it.
   function showFail(title, slot) {
     const line = W.outcome(play.test); play.picking = null; play.running = false; drawWords(line);
-    show({ title, goal: 'Your spell is kept.', room: true, keepId: 'on', say: title + ' ' + line.text + ' Continue.', choices: [{ id: 'on', main: true, label: 'Continue', act: () => {
+    show({ title, goal: 'Your spell is kept.', room: true, failed: true, keepId: 'on', say: title + ' ' + line.text + ' Continue.', choices: [{ id: 'on', main: true, label: 'Continue', act: () => {
       const spell = play.test.spell; play.test = R.newTest(play.room, spell); play.anim = null;
       showRoom({ keepId: 'slot' + slot, say: 'Back to the start. Word ' + (slot + 1) + ', ' + W.LABEL[spell[slot]] + '.', line: { who: 'apprentice', mood: 'worried', text: 'Last time: ' + line.text.replace(' My floor!', '') } });
     } }] });
@@ -264,8 +275,9 @@
       ] });
   }
   function showRooms(back) {
-    show({ title: 'Choose a room', wide: true, say: 'Choose a room.', paragraphs: [{ note: progress.done.length + ' of ' + ROOMS.length + ' rooms solved.' + (allDone() ? '' : ' Stuck, or want something harder? The next two rooms are open too.') }], keepId: progress.current || ROOMS[0].id,
-      choices: [...ROOMS.map((r, i) => ({ id: r.id, label: (i + 1) + '. ' + (isOpen(i) ? r.name + (isDone(i) ? ' ✓ Solved' : '') : 'Locked'), speak: 'Room ' + (i + 1) + '. ' + r.name + (isDone(i) ? '. Solved' : ''), disabled: !isOpen(i), act: () => enter(i) })), { id: 'back', label: 'Back', act: back }] });
+    const preview = i => c => { const room = ROOMS[i], state = R.newState(room); Scene.drawLane(c, { room, lane: i % 2, before: state, after: state, event: null, outcome: null, since: 99, t: 1, time: 0, aspect: 2.3, height: 160, contrast: highContrast() }); };
+    show({ title: 'Choose a room', wide: true, rooms: true, say: 'Choose a room.', paragraphs: [{ note: progress.done.length + ' of ' + ROOMS.length + ' rooms solved.' + (allDone() ? '' : ' Stuck, or want something harder? The next two rooms are open too.') }], keepId: progress.current || ROOMS[0].id,
+      choices: [...ROOMS.map((r, i) => ({ id: r.id, label: (i + 1) + '. ' + (isOpen(i) ? r.name + (isDone(i) ? ' ✓' : '') : 'Locked'), speak: 'Room ' + (i + 1) + '. ' + r.name + (isDone(i) ? '. Solved' : ''), disabled: !isOpen(i), solved: isDone(i), picture: preview(i), act: () => enter(i) })), { id: 'back', label: 'Back', act: back }] });
   }
   function showMenu(keepId = null) {
     pageDry = false; const i = ROOMS.indexOf(play.room), here = play, level = play.hint === 1 ? 2 : 1, back = id => () => { play = here; showMenu(id); };
@@ -337,8 +349,10 @@
   // Tab users: the scan highlight follows keyboard focus, so Enter chooses the button they are on.
   document.addEventListener('focusin', e => { if (!e.target.matches || !e.target.matches(':is(.btn, .card):focus-visible')) return; const it = scanner.state.items.find(i => i.el === e.target); if (it) scanner.focusItem(it.id); });
 
-  window.addEventListener('resize', () => paint());
+  window.addEventListener('resize', () => { if (play) play.W = 0; paint(); });
+  BroomSkin.apply(document.documentElement);
   hub.start();
   document.body.className = 'page title';
-  Scene.ready.then(() => { applyDisplay(); showMain(); requestAnimationFrame(frame); });
+  // On a slow device the picture is simpler and redrawn less often. The puzzle is the same.
+  Scene.ready.then(() => { if (Scene.probe(ROOMS[0], R.newState(ROOMS[0])) > 11) { Scene.slow(); pace = 70; } applyDisplay(); showMain(); requestAnimationFrame(frame); });
 })();

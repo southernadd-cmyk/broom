@@ -66,9 +66,9 @@ const jobs = {
   },
   async 'moving and still brooms: Run can be paused, and a late press is safe'(b) {
     const p = await open(b, { motion: 'no-preference', progress: solved(3, FULL) }); await click(p, 'Continue'); ok(await lit(p) === 'Run', 'a full spell opens on Run');
-    await tap(p, 'Enter'); ok(await lit(p) === 'Pause', 'Pause is lit during a run'); await p.waitForTimeout(1700); await tap(p, 'Enter'); const at = await next(p); ok(at === 3, 'paused after two words, got ' + at);
-    await p.waitForTimeout(1500); ok(await next(p) === at, 'and stays paused'); await click(p, 'Run'); await click(p, 'Pause'); await click(p, 'Run'); await p.waitForTimeout(1500); ok(await next(p) === at + 2, 'starting again does not run twice as fast');
-    await p.waitForFunction(() => document.querySelector('#choices').textContent.startsWith('Next')); await tap(p, 'Enter'); ok((await title(p)).startsWith('Room 4'), 'a press meant for Pause does not leave the room');
+    await tap(p, 'Enter'); ok(await lit(p) === 'Pause', 'Pause is lit during a run'); await p.waitForFunction(() => document.querySelector('.next .no').textContent === '3', null, { polling: 30 }); await tap(p, 'Enter'); const at = await next(p); ok(at === 3, 'paused after two words, got ' + at);
+    await p.waitForTimeout(1500); ok(await next(p) === at, 'and stays paused'); await click(p, 'Run'); await click(p, 'Pause'); await click(p, 'Run'); const from = Date.now(); await p.waitForFunction(() => document.querySelector('.next .no').textContent === '6', null, { polling: 30 }); ok(Date.now() - from > 1900, 'starting again does not run twice as fast');
+    await p.waitForFunction(() => document.querySelector('#choices').textContent.startsWith('Next')); await tap(p, 'Enter'); ok(await title(p) === 'Room solved!', 'a press meant for Pause does not leave the room');
     await p.waitForTimeout(500); await tap(p, 'Enter'); ok((await title(p)).startsWith('Room 5'), 'the next press does');
     await click(p, 'Menu'); await click(p, 'Back to'); await click(p, 'Run'); await p.waitForTimeout(500); await p.reload(); ok(await p.waitForSelector('.btn') && (await p.innerText('#choices')).includes('Continue: room 5'), 'leaving in the middle of a run is safe');
   },
@@ -82,6 +82,13 @@ const jobs = {
     await click(p, 'Menu'); await click(p, 'Settings'); await click(p, 'Back'); await click(p, 'Choose a room'); ok(await p.locator('.btn[disabled]').count() === 8, 'two rooms past the first unsolved one are open');
     await click(p, 'Back'); await click(p, 'Back to'); ok(await strip(p) === 'Fetch Right Pour Left Pour Stop', 'the menu leads back to the room'); await click(p, 'Menu'); await click(p, 'Choose a room');
     await click(p, '3.'); ok(await strip(p) === 'Gap Right Gap Gap Pour Stop', 'a saved spell that breaks a seal is ignored'); await click(p, 'Run'); ok(/Word 1 is still a gap/.test(await status(p)), 'Run stops at a gap'); ok((await saved(p)).done.length === 1, 'nothing is marked solved by looking');
+  },
+  async 'the room keeps its furniture'(b) {
+    for (const size of [[1280, 720], [390, 844], [1024, 768]]) {
+      const p = await open(b, { size, progress: solved(4) }); await p.evaluate(() => { window.widths = new Set(); const draw = BroomScene.drawLane; BroomScene.drawLane = (c, v) => { draw(c, v); if (c.isConnected) widths.add(v.W); }; });
+      await click(p, 'Continue'); await click(p, '2'); await click(p, 'Fetch'); await click(p, 'Back'); await click(p, 'Step'); await click(p, 'Step'); await click(p, 'Menu'); await click(p, 'Back to');
+      ok(await p.evaluate(() => widths.size === 1 && !widths.has(0) && !widths.has(undefined)), 'the furniture stays put at ' + size.join('x'));
+    }
   },
   async 'inside a hub'(b) {
     const p = await open(b, { url: URL + 'tools/hub-fixture.html', prefs: null }), f = p.frame({ url: /index\.html/ }); await p.waitForTimeout(400);
@@ -119,6 +126,7 @@ for (const size of [[1920, 1080], [1280, 720], [1024, 768], [1024, 600], [768, 1
     if (contrast && size[0] !== 1280) continue;
     const tag = size.join('x') + (text ? ' large' : '') + (contrast ? ' contrast' : '');
     const p = await open(b, { size, progress: solved(12, { ...FULL, 'topped-up': ['pour', 'fetch', 'pour', 'fetch'] }), display: { text, contrast } });
+    if (size[0] !== 1280) await p.evaluate(() => BroomScene.slow());   // the layout is the same with the simpler picture, and quicker to check
     const check = async where => {
       const bad = await p.evaluate(() => {
         const out = [], de = document.documentElement, mayScroll = de.classList.contains('large-text') && innerWidth < 760 && innerHeight <= 760; if (!mayScroll && de.scrollHeight > innerHeight + 1) out.push('scrolls by ' + (de.scrollHeight - innerHeight)); if (de.scrollWidth > innerWidth + 1) out.push('too wide');
@@ -127,6 +135,8 @@ for (const size of [[1920, 1080], [1280, 720], [1024, 768], [1024, 600], [768, 1
         for (const e of document.querySelectorAll('.lane .view')) if (e.offsetParent && e.clientHeight < (innerHeight < 400 || de.classList.contains('large-text') ? 70 : 88)) out.push('picture only ' + e.clientHeight + ' high');
         for (const c of document.querySelectorAll('.lane canvas')) { const v = c.parentNode; if (v.offsetParent && c.height / c.width * v.clientWidth > v.clientHeight * 1.02) { /* the top of the wall may be cropped */ } else if (v.offsetParent && v.clientHeight * c.width / c.height > v.clientWidth * 1.02) out.push('the sides of a room are cropped'); }
         const ids = ['head', 'lanes', 'say', 'strip', 'body', 'choices'].map(i => document.getElementById(i).getBoundingClientRect()).filter(r => r.height); for (let i = 1; i < ids.length; i++) if (ids[i - 1].bottom > ids[i].top + 1) out.push('overlap');
+        // The name plates sit over the picture: they must fit, and stay clear of the ticks above the tubs.
+        for (const e of document.querySelectorAll('.lane')) { if (!e.offsetParent) continue; const v = e.querySelector('.view').getBoundingClientRect(), w = e.querySelector('.who').getBoundingClientRect(); if (w.bottom - v.top > v.height * .32) out.push('name plates cover ' + Math.round((w.bottom - v.top) / v.height * 100) + '% of the picture'); }
         return [...new Set(out)];
       });
       for (const m of bad) ok(false, tag + ', ' + where + ': ' + m);
