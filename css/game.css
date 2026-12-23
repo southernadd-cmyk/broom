@@ -105,7 +105,7 @@ body.title #game-name { visibility: hidden; }
   #strip { grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); gap: 15px 9px; padding: 15px 4px 3px; }
   .card { min-height: 50px; padding: 4px 1px; } .gap .card { padding-bottom: 7px; } .card img { width: 26px; height: 26px; } .card b { font-size: .86rem; } .card .no { left: 4px; top: 3px; font-size: .78rem; } .sealed .card::after { width: 8px; height: 8px; }
   .tab { top: -14px; font-size: .68rem; padding: 2px 6px; }
-  body.room #choices { gap: 12px; padding: 6px; min-height: 60px; } body.room .btn { min-height: 48px; font-size: .92rem; padding: 4px 2px; }
+  body.room #choices { gap: 12px; padding: 6px; min-height: 60px; } body.room .btn { min-height: 48px; font-size: .92rem; padding: 4px 2px; background-image: none; }
   #choices.words { gap: 9px; } body.room #choices.words .btn { flex-direction: column; gap: 1px; font-size: .8rem; background: var(--wood); } body.room .btn img { width: 24px; height: 24px; }
   body.page #screen { grid-template: "pic" auto "head" auto "body" auto "choices" auto / minmax(0, 1fr); gap: 12px; }
   body.page:not(.title) #picture { display: none; }

@@ -33,7 +33,7 @@
     const L = t.last, word = L && 'Word ' + (L.at + 1) + ', ' + LABEL[L.word];
     if (t.state.outcome === 'win') return { who: 'apprentice', mood: 'happy', text: 'It worked! Every tub is exactly full, and nobody spilled a drop.' };
     if (t.state.outcome === 'early') return { who: 'apprentice', mood: 'worried', text: word + ', came too soon. ' + R.shortfall(t.room, t.state).map(s => tubName(t.room, s.lane, s.tile) + ' has ' + s.fill + ' of ' + s.needs + '.').join(' ') };
-    if (t.state.outcome === 'spill') return { who: 'wizard', mood: 'cross', text: word + ', made ' + L.events.map((e, i) => e.type === 'spill' ? name(t.room, i) : null).filter(Boolean).join(' and ') + ' spill. My floor!' };
+    if (t.state.outcome === 'spill') return { who: 'wizard', mood: 'cross', text: word + ', made ' + L.events.map((e, i) => e.type === 'spill' ? name(t.room, i) : null).filter(Boolean).join(' and ') + ' spill. My floor!' + (t.past.length > t.spell.length ? ' Nothing stopped the spell, so it began again.' : '') };
     if (!L) return { who: 'apprentice', mood: 'worried', text: t.room.story };
     if (L.repeated) return { who: 'apprentice', mood: 'worried', text: word + '. Everything is just as it was before. The spell is going round in circles.' };
     if (t.state.pointer === 0) return { who: 'apprentice', mood: 'shocked', text: word + '. That was the last word, so the spell starts again!' };

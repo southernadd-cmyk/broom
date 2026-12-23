@@ -165,12 +165,13 @@
     const g = unfilled(); showRoom({ keepId: g < 0 ? 'run' : 'slot' + g, say: roomTitle(i) + '. ' + room.goal + ' ' + room.story + (g < 0 ? ' Run.' : ' Word ' + (g + 1) + ', gap.') });
   }
 
-  // The one screen a room is played on. The gaps come first, then Run, Step, Undo and Menu.
+  // The one screen a room is played on. The gaps come first, then Run, Step, Undo (once there is a step to
+  // undo) and Menu. A failed test has a screen of its own: see showFail.
   function showRoom({ keepId = null, say = null, redraw = false, line = W.outcome(play.test) } = {}) {
     const t = play.test, end = t.state.outcome, next = t.spell[t.state.pointer]; play.picking = null; play.running = false;
     const undo = { id: 'undo', label: 'Undo', act: undoStep }, menu = { id: 'menu', label: 'Menu', act: () => { play.anim = null; showMenu(); } };
     const choices = end === 'win' ? [play.i === ROOMS.length - 1 ? { id: 'next', main: true, label: 'Finish', act: showFinale } : { id: 'next', main: true, label: 'Next room', act: () => enter(play.i + 1) }, { id: 'again', label: 'Play again', act: replay }, menu]
-      : [{ id: 'run', main: true, label: end ? 'Run again' : 'Run', act: run }, ...(end ? [] : [{ id: 'step', label: 'Step' + (next ? ': ' + W.LABEL[next] : ''), act: oneStep }]), undo, menu];
+      : [{ id: 'run', main: true, label: 'Run', act: run }, { id: 'step', label: 'Step' + (next ? ': ' + W.LABEL[next] : ''), act: oneStep }, ...(t.past.length ? [undo] : []), menu];
     drawWords(line);
     show({ title: roomTitle(play.i), goal: play.room.goal, room: true, won: end === 'win', choices, cards: end === 'win' ? null : pick, keepId, say, redraw });
   }
@@ -200,12 +201,21 @@
     return true;
   }
   function atGap(keepId) { const g = play.test.state.pointer; showRoom({ keepId: keepId || 'slot' + g, say: 'The spell stops at word ' + (g + 1) + ', which is a gap.', line: { who: 'apprentice', mood: 'worried', text: 'Word ' + (g + 1) + ' is still a gap. What comes next?' } }); }
-  // How a test ended. After a failure the highlight waits on the gap nearest to the word that ended it.
+  // A failed test: what went wrong, and one choice. Continue puts the brooms back at the start and keeps the
+  // spell, with the highlight on the gap nearest to the word that ended it.
+  function showFail(title, slot) {
+    const line = W.outcome(play.test); play.picking = null; play.running = false; drawWords(line);
+    show({ title, goal: 'Your spell is kept.', room: true, keepId: 'on', say: title + ' ' + line.text + ' Continue.', choices: [{ id: 'on', main: true, label: 'Continue', act: () => {
+      const spell = play.test.spell; play.test = R.newTest(play.room, spell); play.anim = null;
+      showRoom({ keepId: 'slot' + slot, say: 'Back to the start. Word ' + (slot + 1) + ', ' + W.LABEL[spell[slot]] + '.', line: { who: 'apprentice', mood: 'worried', text: 'Last time: ' + line.text.replace(' My floor!', '') } });
+    } }] });
+    calm = performance.now() + 450;
+  }
   function ended() {
     const t = play.test, line = W.outcome(t), end = t.state.outcome;
     if (end === 'win') { showRoom({ keepId: 'next', say: line.text + ' Next.' }); return; }
-    const gaps = R.gaps(play.room), g = gaps.filter(i => i <= t.last.at).pop() ?? gaps[0];
-    showRoom({ keepId: 'slot' + g, say: line.text + ' Word ' + (g + 1) + ', ' + (t.spell[g] ? W.LABEL[t.spell[g]] : 'gap') + '.' });
+    const gaps = R.gaps(play.room), again = t.past.length > t.spell.length, g = again ? gaps[gaps.length - 1] : gaps.filter(i => i <= t.last.at).pop() ?? gaps[0];   // a spell that began again needs a look at its end
+    showFail(end === 'spill' ? 'The floor is flooded!' : 'They stopped too soon!', g);
   }
   function oneStep() {
     // While the brooms are moving, a Step does nothing and is not remembered for later.
@@ -218,7 +228,6 @@
   // Run says one word after another, with a single choice on the screen: Pause. It stops at an ending,
   // at a gap, or when the spell is going round in circles.
   function run() {
-    if (play.test.state.outcome) { play.test = R.newTest(play.room, play.test.spell); play.anim = null; }
     if (R.atGap(play.test)) { atGap(); return; }
     play.running = true; play.picking = null; drawWords(W.outcome(play.test));
     show({ title: roomTitle(play.i), goal: play.room.goal, room: true, choices: [{ id: 'hold', main: true, label: 'Pause', act: () => { play.running = false; showRoom({ keepId: 'run', say: 'Paused. Run.' }); } }], keepId: 'hold', say: 'Running.' });
@@ -229,15 +238,14 @@
       const t = play.test; if (R.atGap(t)) { stopRun(() => atGap()); return; }
       takeStep(); drawWords(W.outcome(t)); drawStrip({}); paint();
       if (!t.state.outcome && !t.last.repeated) { speech.speak(W.LABEL[t.last.word]); setTimeout(go, 900); return; }
-      setTimeout(() => { if (play === mine && play.running && play.ticket === ticket) stopRun(t.state.outcome ? ended : () => showRoom({ keepId: 'slot' + R.gaps(play.room).pop(), say: W.outcome(t).text })); }, moving() ? 700 : 300);
+      setTimeout(() => { if (play === mine && play.running && play.ticket === ticket) stopRun(t.state.outcome ? ended : () => showFail('They will never stop!', R.gaps(play.room).pop())); }, moving() ? 700 : 300);
     };
     setTimeout(go, 350);
   }
   function stopRun(then) { play.running = false; then(); calm = performance.now() + 450; }
   function undoStep() {
-    const ended = !!play.test.state.outcome; play.anim = null;
-    const said = R.undoTest(play.test) ? 'Step undone.' : 'Nothing to undo yet.';
-    showRoom({ keepId: 'undo', redraw: !ended, say: said });
+    play.anim = null; R.undoTest(play.test);
+    const more = play.test.past.length > 0; showRoom({ keepId: more ? 'undo' : 'step', redraw: true, say: 'Step undone.' + (more ? '' : ' Back at the start.') });
   }
   function showHint(level) { const text = 'Hint ' + level + ': ' + play.room.hints[level - 1]; play.hint = level; showRoom({ say: text, line: { who: 'apprentice', mood: 'happy', text } }); }
 
@@ -279,7 +287,7 @@
   const HOW = [
     ['The spell', ['A spell is a row of words. Both brooms obey each word at the same moment, but they are in different places, so it may not do the same thing to both.', 'Some words are sealed. Fill the gaps, then choose Run. After its last word a spell starts again: only Stop ends it.']],
     ['The words', ['Fetch fills an empty bucket at a well. Left and Right hop one tile, or stay put at the end of the lane.', 'Pour empties a full bucket into a tub. With no tub there, the broom keeps its water. If the tub is already full, it spills.']],
-    ['Winning', ['Stop when every tub is exactly full. Water left in a bucket is fine.', 'If it goes wrong, change any gap: the brooms go back to just before that word. Step says one word at a time. There is no time limit.']],
+    ['Winning', ['Stop when every tub is exactly full. Water left in a bucket is fine.', 'If it goes wrong, choose Continue. The brooms go back to the start, your spell is kept, and you can change a word. Step says one word at a time. There is no time limit.']],
     ['Your switches', ['One switch: the highlight moves by itself, and Enter chooses. Space pauses it, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses. Hold Space to go backwards.']],
   ];
   function showHow(page, turned = false) {

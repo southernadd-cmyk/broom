@@ -47,7 +47,8 @@ const jobs = {
     const p = await open(b, { prefs: { ...quiet, scan: { mode: 'auto', interval: 1000 } } });
     const wait = async start => { await p.waitForFunction(s => { const e = document.querySelector('.scan-hi'); return e && e.innerText.replace(/\s+/g, ' ').trim().startsWith(s); }, start, { timeout: 15000 }); await tap(p, 'Enter'); };
     await wait('Play'); await wait('2 Gap'); await wait('Fetch'); await wait('Fetch'); ok(await lit(p) === 'Run', 'Run is lit when the gaps are full'); await wait('Run'); await ran(p);
-    ok(/made Bristle spill/.test(await status(p)), 'without Stop, the brooms flood'); ok(/Bristle|Twig/.test(await status(p)) && (await lit(p)) !== null, 'something is lit after a flood');
+    ok(/made Bristle spill/.test(await status(p)), 'without Stop, the brooms flood'); ok(await title(p) === 'The floor is flooded!' && await lit(p) === 'Continue' && await p.locator('button').count() === 1, 'a flood has a message and one choice');
+    await wait('Continue'); ok(await lit(p) === '4 Fetch' && await next(p) === 1 && await strip(p) === 'Pour Fetch Pour Fetch', 'Continue goes back to the spell, with the brooms at the start');
     await wait('4 Fetch'); await wait('Stop'); await wait('Run'); await ran(p);
     ok(/It worked/.test(await status(p)), 'room 1 is won with one switch'); ok(await lit(p) === 'Next room', 'Next room is lit');
   },
@@ -74,8 +75,8 @@ const jobs = {
   async 'failed tests, saves and going back'(b) {
     const p = await open(b, { progress: solved(1, { 'opposite-ends': ['fetch', 'right', 'stop', 'left', 'pour', 'stop'], 'old-room': ['pour'], 'staggered': ['pour', 'left', null, null, 'pour', 'stop'] }) });
     await click(p, 'Continue: room 2'); await click(p, 'Run'); await ran(p);
-    ok(/Word 3, Stop, came too soon. Bristle's tub has 0 of 1. Twig's tub has 0 of 1./.test(await status(p)), 'stopping early says what is missing'); ok(await lit(p) === '3 Stop', 'the word that ended the test is lit');
-    await click(p, '3 Stop'); await click(p, 'Pour'); ok(await next(p) === 3 && await lit(p) === 'Run', 'the test goes back to just before the changed word'); await p.reload(); await p.waitForSelector('.btn'); await click(p, 'Continue: room 2');
+    ok(/Word 3, Stop, came too soon. Bristle's tub has 0 of 1. Twig's tub has 0 of 1./.test(await status(p)), 'stopping early says what is missing'); ok(await title(p) === 'They stopped too soon!' && await lit(p) === 'Continue', 'stopping early has a message'); await click(p, 'Continue'); ok(await lit(p) === '3 Stop', 'the word that ended the test is lit'); ok(!(await p.innerText('#choices')).includes('Undo'), 'nothing is left to undo');
+    await click(p, '3 Stop'); await click(p, 'Pour'); ok(await next(p) === 1 && await lit(p) === 'Run', 'Run is ready after one change'); await click(p, 'Step'); await click(p, 'Step'); await click(p, 'Step'); await click(p, '2'); await click(p, 'Right'); ok(await next(p) === 2, 'changing a word during a test goes back to just before it'); await click(p, 'Undo'); ok(await next(p) === 1 && /^Step/.test(await lit(p)), 'after the last undo, Step is lit'); await p.reload(); await p.waitForSelector('.btn'); await click(p, 'Continue: room 2');
     ok(await strip(p) === 'Fetch Right Pour Left Pour Stop', 'the spell is kept after closing the page');
     await click(p, 'Menu'); await click(p, 'Hint'); ok(/^Hint 1/.test(await status(p)), 'a hint shows'); await click(p, 'Menu'); await click(p, 'Second hint'); ok(/^Hint 2: Word 2 is Right/.test(await status(p)), 'the second hint names a word');
     await click(p, 'Menu'); await click(p, 'Settings'); await click(p, 'Back'); await click(p, 'Choose a room'); ok(await p.locator('.btn[disabled]').count() === 8, 'two rooms past the first unsolved one are open');
@@ -133,7 +134,7 @@ for (const size of [[1920, 1080], [1280, 720], [1024, 768], [1024, 600], [768, 1
     await check('title'); await click(p, 'Continue'); await check('room 12'); await click(p, 'Menu'); await check('menu'); await click(p, 'Hint'); await check('hint 1'); await click(p, 'Menu'); await click(p, 'Second'); await check('hint 2');
     await click(p, '4'); await check('picker'); await click(p, 'Back'); for (let i = 0; i < 10; i++) { await click(p, 'Step'); await check('step ' + (i + 1)); }
     await click(p, 'Finish'); await check('ending');
-    for (const [i, r] of ROOMS.entries()) { await click(p, 'Choose a room'); if (!i) await check('rooms'); await click(p, (i + 1) + '.'); await check('room ' + (i + 1)); if (!i) { for (let k = 0; k < 5; k++) await click(p, 'Step'); await check('flood'); } await click(p, 'Menu'); }
+    for (const [i, r] of ROOMS.entries()) { await click(p, 'Choose a room'); if (!i) await check('rooms'); await click(p, (i + 1) + '.'); await check('room ' + (i + 1)); if (!i) { for (let k = 0; k < 5; k++) await click(p, 'Step'); await check('flood'); await p.waitForTimeout(500); await click(p, 'Continue'); await check('after a flood'); } await click(p, 'Menu'); }
     await click(p, 'Settings'); await check('settings'); await click(p, 'Back'); await click(p, 'Main menu'); await click(p, 'How'); for (let i = 0; i < 4; i++) { await check('how ' + i); await click(p, 'Next page'); } await click(p, 'Back'); await click(p, 'Credits'); await check('credits');
     await p.context().close();
   }
