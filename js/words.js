@@ -30,6 +30,7 @@
 
   // The line beside the portrait: who says it, how they look, and the words.
   const missing = t => R.shortfall(t.room, t.state).map(s => tubName(t.room, s.lane, s.tile) + ' has ' + s.fill + ' of ' + s.needs + '.').join(' ');
+  const toGo = t => { const n = R.shortfall(t.room, t.state).reduce((a, s) => a + s.needs - s.fill, 0); return n + (n === 1 ? ' bucket' : ' buckets') + ' to go'; };
   // Which time round the last word was said.
   const round = t => Math.max(1, Math.ceil(t.past.length / t.spell.length));
   function outcome(t) {
@@ -39,9 +40,9 @@
     if (t.state.outcome === 'early') return { who: 'apprentice', mood: 'worried', text: word + ', came too soon. ' + missing(t) };
     if (t.state.outcome === 'spill') return { who: 'wizard', mood: 'cross', text: word + ', made ' + L.events.map((e, i) => e.type === 'spill' ? name(t.room, i) : null).filter(Boolean).join(' and ') + ' spill. My floor!' + (!loop && t.past.length > t.spell.length ? ' Nothing stopped the spell, so it began again.' : '') };
     if (!L) return { who: 'apprentice', mood: 'worried', text: t.room.story };
-    if (L.repeated && loop) return { who: 'apprentice', mood: 'worried', text: 'They are going round in circles, and nothing will ever change. ' + missing(t) };
+    if (L.repeated && loop) return { who: 'apprentice', mood: 'worried', text: 'They are going round in circles, and nothing will ever change. Still ' + toGo(t) + '.' };
     if (L.repeated) return { who: 'apprentice', mood: 'worried', text: word + '. Everything is just as it was before. The spell is going round in circles.' };
-    if (t.state.pointer === 0 && loop) return { who: 'apprentice', mood: 'worried', text: 'That was round ' + round(t) + '. ' + missing(t) + ' Round again!' };
+    if (t.state.pointer === 0 && loop) return { who: 'apprentice', mood: 'worried', text: 'That was round ' + round(t) + '. ' + toGo(t) + '. Round again!' };
     if (t.state.pointer === 0) return { who: 'apprentice', mood: 'shocked', text: word + '. That was the last word, so the spell starts again!' };
     return { who: 'apprentice', mood: 'worried', text: word + '.' };
   }

@@ -26,7 +26,7 @@ body.room #head { position: relative; z-index: 2; display: flex; flex-wrap: wrap
 #lanes { flex: 1 1 0; min-height: 0; display: flex; gap: 14px; }
 .lane { flex: 1 1 0; min-width: 0; min-height: 0; margin: 0; display: flex; flex-direction: column; position: relative; background: #000; }
 .lane .who { position: absolute; z-index: 1; left: 10px; right: 10px; top: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: .92rem; line-height: 1.2; }
-.lane .who > * { padding: 4px 11px; font-weight: 700; background: #170d14; } .lane .who span { font-weight: 500; }
+.lane .who > * { padding: 4px 11px; font-weight: 700; background: #170d14; } .lane .who span { font-weight: 500; } .lane .who i { font-style: normal; }
 .lane .view { flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; }
 .lane canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; image-rendering: pixelated; }
 .lane .result { padding: 4px 14px; min-height: calc(1.35em + 8px); font-weight: 600; text-align: center; background: #170d14; }
@@ -117,8 +117,9 @@ html.hc .tab { box-shadow: 0 0 0 2px #fff; }
 
 /* ── Choosing a room: a picture of each ── */
 @media (min-width: 760px) and (min-height: 561px) {
-  body.rooms #choices { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px 22px; } body.rooms .btn { grid-column: span 2; }
-  body.rooms .btn:nth-child(4):nth-last-child(3) { grid-column: 2 / span 2; } body.rooms .btn:first-child:nth-last-child(5), body.rooms .btn:first-child:nth-last-child(5) ~ .btn { grid-column: span 3; }
+  body.rooms #choices { grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 20px 0; } body.rooms .btn { grid-column: span 6; margin-inline: 11px; }
+  /* Seven chapters: four, then three in the middle. Four rooms: two and two. */
+  body.rooms .btn:nth-child(5):nth-last-child(4) { grid-column: 4 / span 6; } body.rooms .btn:first-child:nth-last-child(5), body.rooms .btn:first-child:nth-last-child(5) ~ .btn { grid-column: span 12; }
   body.rooms .btn { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 0; padding: 0; text-align: center; font-size: .92rem; min-height: 0; }
   body.rooms .btn canvas { display: block; width: 100%; height: clamp(60px, 23vh, 330px); object-fit: cover; object-position: 50% 100%; } body.rooms .btn span { padding: 5px 4px 4px; }
   body.rooms .btn[disabled] canvas { filter: grayscale(1) brightness(.35); }
@@ -129,7 +130,7 @@ html.hc .tab { box-shadow: 0 0 0 2px #fff; }
 /* ── Narrow and upright: one lane above the other, the spell in two rows ── */
 @media (max-width: 759px) {
   :root { --edge: 12px; } html:not(.hc) :is(.btn, .card) { border-width: 6px; }
-  body.idle #bar { display: none; }
+  body.idle #bar { display: none; } .lane .who i { display: none; }
   body.room #head { padding: 5px 10px 5px; } html:not(.hc) body.room #head { padding-bottom: 10px; }
   #lanes { flex-direction: column; gap: 7px; }
   .lane .who { left: 6px; right: 6px; top: 5px; font-size: .78rem; } .lane .who > * { padding: 2px 8px; } .lane .result { padding: 2px 8px; min-height: 0; } .lane .result:empty { display: none; }
@@ -162,7 +163,7 @@ html.hc .tab { box-shadow: 0 0 0 2px #fff; }
   body.page #screen { width: min(39%, 800px); padding-right: 60px; gap: 20px; } body.wide #screen { width: min(100%, 1700px); padding-right: 24px; } #strip { padding-top: 30px; } #strip.short { width: min(100%, calc(var(--n) * 240px)); } .tab { top: -27px; }
 }
 /* ── A low window ── */
-@media (min-width: 760px) and (max-height: 660px) { .btn { min-height: 54px; } #face { width: 62px; height: 60px; } .card { min-height: 66px; } .card img { width: 30px; height: 30px; } #strip { padding-top: 20px; } body.room #choices { padding-block: 9px 12px; } body.page .btn { min-height: 44px; } body.page #choices { gap: 12px; } body.page #screen { padding-block: 8px; } html:not(.hc):not(.large-text) body.title h1 { font-size: 50px; } body.wide #screen { gap: 8px; } body.rooms #choices { gap: 14px 18px; }
+@media (min-width: 760px) and (max-height: 660px) { .btn { min-height: 54px; } #face { width: 62px; height: 60px; } .card { min-height: 66px; } .card img { width: 30px; height: 30px; } #strip { padding-top: 20px; } body.room #choices { padding-block: 9px 12px; } body.page .btn { min-height: 44px; } body.page #choices { gap: 12px; } body.page #screen { padding-block: 8px; } html:not(.hc):not(.large-text) body.title h1 { font-size: 50px; } body.wide #screen { gap: 8px; } body.rooms #choices { row-gap: 14px; }
   html.large-text body.page { line-height: 1.2; } html.large-text h1 { font-size: 1.25rem; } html.large-text body.page:not(.wide) #screen { width: 52%; gap: 8px; } html.large-text body.page .btn { min-height: 40px; padding-block: 0; } html.large-text body.page #choices { gap: 10px; } html.large-text body.rooms .btn canvas { height: 46px; } }
 /* ── Short and wide: a phone on its side ── */
 @media (min-width: 760px) and (max-height: 560px) {

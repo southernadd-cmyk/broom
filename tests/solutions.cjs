@@ -21,4 +21,12 @@ module.exports = {
   'mirror-pour': 'fetch right pour left pour stop',
   'passing-by': 'fetch right pour right pour stop',
   'upside-down': 'right pour left left fetch pour stop',
+  'on-the-way': 'fetch pour right',
+  'one-step-back': 'left pour right right',
+  'in-step': 'fetch pour left left right',
+  'long-goodbye': 'fetch pour left pour right right',
+  'get-ready': 'right pour fetch',
+  'late-start': 'pour fetch pour left',
+  'drifting-apart': 'right fetch pour left left',
+  'last-word': 'pour right pour fetch left left',
 };

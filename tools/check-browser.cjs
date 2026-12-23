@@ -100,6 +100,7 @@ const jobs = {
     for (const [n, w] of [['1', 'Fetch'], ['2', 'Pour'], ['3', 'Right']]) { await click(p, n); await click(p, w); } await click(p, 'Run'); await ran(p); ok(await title(p) === 'The floor is flooded!' && /^Round 2, word 2, Pour/.test(await status(p)), 'a flood names the round, got ' + await status(p));
     await click(p, 'Continue'); await click(p, '3'); await click(p, 'Left'); for (let i = 0; i < 3; i++) await click(p, 'Step'); ok(/Round 2/.test(await p.innerText('.round')) && /That was round 1/.test(await status(p)), 'the rounds are counted');
     await click(p, 'Menu'); ok(/There is no Stop/.test(await p.innerText('#body')), 'the menu repeats the rule'); await click(p, 'Choose a room'); await click(p, 'Round and round'); await click(p, '14.'); ok((await title(p)).startsWith('Room 14'), 'the rule is not explained twice');
+    await click(p, 'Menu'); await click(p, 'Choose a room'); await click(p, 'Round and backwards'); await click(p, '25.'); ok(await title(p) === 'Twig hears it backwards', 'a chapter with two rules explains only the new one'); await click(p, 'Start'); ok((await title(p)).startsWith('Room 25'), 'and then starts'); await click(p, 'Menu'); ok(/no Stop.*Twig hears/s.test(await p.innerText('#body')), 'its menu repeats both'); await click(p, 'Choose a room'); await click(p, 'Round and round'); await click(p, '14.');
     await p.reload(); await p.waitForSelector('.btn'); await click(p, 'Continue: room 14'); ok((await title(p)).startsWith('Room 14'), 'or after closing the page');
   },
   async 'inside a hub'(b) {
@@ -118,7 +119,7 @@ await check('title'); await click(p, 'Continue'); await check('room'); await cli
   },
 };
 // The rooms in four parts, to run side by side. Every word is chosen by scanning, then Run plays them.
-for (const [first, end] of [[0, 4], [4, 7], [7, 10], [10, 14], [14, 17], [17, 20]]) jobs[`two switches solve rooms ${first + 1} to ${end}`] = async b => {
+for (const [first, end] of [[0, 4], [4, 7], [7, 10], [10, 14], [14, 17], [17, 20], [20, 24], [24, 28]]) jobs[`two switches solve rooms ${first + 1} to ${end}`] = async b => {
   const p = await open(b, { progress: first ? solved(first) : undefined });
   await choose(p, first ? 'Continue' : 'Play');
   for (let i = first; i < end; i++) {

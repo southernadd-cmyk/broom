@@ -15,6 +15,8 @@
   };
   LOOK.loop = { brick: ['#4d4a6e', '#56537a', '#464364', '#5e5b84'], mortar: '#2c2a45', panel: '#3a3350', panelHi: '#5d5480', floor: ['#403d5c', '#474466', '#393654'], tile: ['#908cb0', '#9995ba', '#8783a6'], banner: ['#4a2f7a', '#e0b95a'], air: '#9c98cf', furniture: ['clock', 'telescope', 'globe', 'bookshelf'], wall: ['window', 'candelabra', 'torch'] };
   LOOK.mirror = { brick: ['#6b4657', '#754e60', '#613e4f', '#7e5769'], mortar: '#402935', panel: '#4a2c3a', panelHi: '#744659', floor: ['#523c4b', '#5a4353', '#493543'], tile: ['#a78b98', '#b0949f', '#9d828f'], banner: ['#1f5f66', '#e8d9a0'], air: '#bfa0b8', furniture: ['basin', 'clock', 'bookshelf', 'barrel'], wall: ['candelabra', 'window', 'torch'] };
+  LOOK.deep = { brick: ['#6e4a3e', '#785245', '#634237', '#83594a'], mortar: '#38241f', panel: '#40302e', panelHi: '#6b4a3c', floor: ['#51433f', '#594a45', '#483b38'], tile: ['#a08f82', '#a9988a', '#968679'], banner: ['#7a3a1c', '#f0b85a'], air: '#c0a49a', furniture: ['stove', 'barrel', 'cauldron', 'clock'], wall: ['torch', 'pots', 'candelabra'] };
+  LOOK.both = { brick: ['#3f5f66', '#476970', '#39565d', '#50737a'], mortar: '#233a40', panel: '#2f3a48', panelHi: '#526579', floor: ['#3b4c55', '#42545d', '#34444c'], tile: ['#8fa6a8', '#98afb1', '#869c9f'], banner: ['#5a2f7a', '#cfe6e0'], air: '#93b4c4', furniture: ['telescope', 'rain', 'bookshelf', 'globe'], wall: ['window', 'torch', 'candelabra'] };
   const LETTER = { bristle: 'B', twig: 'T' };
   const FONT = {
     0: '01110 10001 10011 10101 11001 10001 01110', 1: '00100 01100 00100 00100 00100 00100 01110', 2: '01110 10001 00001 00110 01000 10000 11111',

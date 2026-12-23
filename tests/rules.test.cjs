@@ -23,24 +23,28 @@ test('every room has exactly one answer, and it is the reference one', () => {
   }
 });
 test('rooms never get easier: in the story, and in each chapter with its own rule, the number of gaps only goes up', () => {
-  for (const line of [ROOMS.filter(r => !CHAPTERS[r.chapter].rule), ...Object.keys(CHAPTERS).filter(c => CHAPTERS[c].rule).map(c => ROOMS.filter(r => r.chapter === c))]) { const n = line.map(r => R.gaps(r).length); assert.ok(n.length >= 4); assert.deepEqual(n, [...n].sort((a, b) => a - b)); }
+  for (const line of [ROOMS.filter(r => !CHAPTERS[r.chapter].rules.length), ...Object.keys(CHAPTERS).filter(c => CHAPTERS[c].rules.length).map(c => ROOMS.filter(r => r.chapter === c))]) { const n = line.map(r => R.gaps(r).length); assert.ok(n.length >= 4); assert.deepEqual(n, [...n].sort((a, b) => a - b)); }
 });
 test('hints that name a word are right', () => {
   let named = 0; for (const r of ROOMS) for (const h of r.hints) { const m = h.match(/^Words? (\d+)(?: and (\d+))? (?:is|are both) (Fetch|Pour|Left|Right|Stop)\b/); if (!m) continue; named++; for (const n of [m[1], m[2]]) if (n) assert.equal(SOLUTIONS[r.id].split(' ')[n - 1], m[3].toLowerCase(), r.id); }
   assert.ok(named >= 15);
 });
 test('loop rooms: no Stop to choose, and the brooms rest only at the end of a round with every tub full', () => {
-  const loops = ROOMS.filter(r => r.loop); assert.equal(loops.length, 4);
-  for (const r of loops) { assert.ok(!R.wordsFor(r).includes('stop')); assert.ok(!R.validSpell(r, r.spell.map(() => 'stop'))); assert.ok(solve(r).rounds >= 2, r.id); assert.match(W.outcome(run(r, SOLUTIONS[r.id])).text, /end of round [23]/); }
+  const loops = ROOMS.filter(r => r.loop); assert.equal(loops.length, 12);
+  for (const r of loops) { assert.ok(!R.wordsFor(r).includes('stop')); assert.ok(!R.validSpell(r, r.spell.map(() => 'stop'))); assert.ok(solve(r).rounds >= 2, r.id); assert.match(W.outcome(run(r, SOLUTIONS[r.id])).text, /end of round [234]/); }
   const one = { ...make('W+T1 .', 1, true), loop: true }, t = R.newTest(one, ['pour', 'right']); R.stepTest(t); assert.equal(t.state.outcome, null); R.stepTest(t); assert.equal(t.state.outcome, 'win');
   const spill = run(one, 'fetch pour fetch pour'); assert.equal(spill.state.outcome, 'spill'); assert.match(W.outcome(spill).text, /^Round 1, word 4, Pour, made Bristle spill/);
-  const twice = { ...make('W+T2 .', 1), loop: true }, u = R.newTest(twice, ['fetch', 'pour']); R.stepTest(u); R.stepTest(u); assert.match(W.outcome(u).text, /That was round 1\. Bristle's tub has 1 of 2\. Round again/); while (R.stepTest(u)); assert.equal(u.state.outcome, 'win'); assert.equal(W.round(u), 2);
+  const twice = { ...make('W+T2 .', 1), loop: true }, u = R.newTest(twice, ['fetch', 'pour']); R.stepTest(u); R.stepTest(u); assert.match(W.outcome(u).text, /That was round 1\. 1 bucket to go\. Round again/); while (R.stepTest(u)); assert.equal(u.state.outcome, 'win'); assert.equal(W.round(u), 2);
   const stuck = R.newTest(twice, ['left', 'left']); R.stepTest(stuck); R.stepTest(stuck); assert.ok(stuck.last.repeated); assert.match(W.outcome(stuck).text, /round in circles/);
+});
+test('the harder looping rooms need three rounds or more, and no two rooms in a chapter share a spell', () => {
+  for (const r of ROOMS) if (['deep', 'both'].includes(r.chapter)) assert.ok(solve(r).rounds >= 3, r.id);
+  for (const c of Object.keys(CHAPTERS)) { const words = ROOMS.filter(r => r.chapter === c).map(r => SOLUTIONS[r.id]); assert.equal(new Set(words).size, words.length, c); }
 });
 test('a backwards broom swaps left and right, and nothing else', () => {
   const m = { lanes: [{ ...make('W+T1 . .', 2).lanes[0], mirror: true }] }, go = w => { const t = R.newTest(m, [w]); R.stepTest(t); return [t.last.events[0].type, t.last.events[0].dir, t.state.brooms[0].at]; };
   assert.deepEqual(go('left'), ['move', 'right', 2]); assert.deepEqual(go('right'), ['move', 'left', 0]); assert.equal(go('pour')[0], 'empty'); assert.equal(go('fetch')[0], 'no-well'); assert.equal(go('stop')[0], 'stop');
-  for (const r of ROOMS) assert.equal(!!r.lanes[1].mirror, r.chapter === 'mirror'); assert.match(W.lane(ROOMS.find(r => r.chapter === 'mirror'), 1, R.newState(ROOMS.find(r => r.chapter === 'mirror'))), /hears left as right/);
+  for (const r of ROOMS) { assert.equal(!!r.lanes[1].mirror, ['mirror', 'both'].includes(r.chapter)); assert.ok(!r.lanes[0].mirror); } assert.match(W.lane(ROOMS.find(r => r.chapter === 'mirror'), 1, R.newState(ROOMS.find(r => r.chapter === 'mirror'))), /hears left as right/);
 });
 test('sealed words cannot be changed, and gaps can be empty', () => {
   const r = room('topped-up'); assert.ok(R.validSpell(r, ['pour', null, 'pour', 'left'])); assert.ok(!R.validSpell(r, ['fetch', null, 'pour', null])); assert.ok(!R.validSpell(r, ['pour', 'jump', 'pour', null]));
