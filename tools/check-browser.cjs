@@ -33,7 +33,7 @@ const LABEL = { fetch: 'Fetch', pour: 'Pour', left: 'Left', right: 'Right', stop
 const FULL = Object.fromEntries(ROOMS.map(r => [r.id, SOLUTIONS[r.id].split(' ')]));
 const strip = p => p.evaluate(() => [...document.querySelectorAll('#strip b')].map(b => b.textContent).join(' '));
 // Run ends by itself, and then ignores presses for a moment.
-const ran = async p => { await p.waitForFunction(() => !document.querySelector('#choices').textContent.startsWith('Pause'), null, { timeout: 20000 }); await p.waitForTimeout(500); };
+const ran = async p => { await p.waitForFunction(() => !document.querySelector('#choices').textContent.startsWith('Pause'), null, { timeout: 40000 }); await p.waitForTimeout(500); };
 
 const jobs = {
   async 'the highlight is always plain to see'(b) {
@@ -81,7 +81,7 @@ const jobs = {
     await click(p, '3 Stop'); await click(p, 'Pour'); ok(await next(p) === 1 && await lit(p) === 'Run', 'Run is ready after one change'); await click(p, 'Step'); await click(p, 'Step'); await click(p, 'Step'); await click(p, '2'); await click(p, 'Right'); ok(await next(p) === 2, 'changing a word during a test goes back to just before it'); await click(p, 'Undo'); ok(await next(p) === 1 && /^Step/.test(await lit(p)), 'after the last undo, Step is lit'); await p.reload(); await p.waitForSelector('.btn'); await click(p, 'Continue: room 2');
     ok(await strip(p) === 'Fetch Right Pour Left Pour Stop', 'the spell is kept after closing the page');
     await click(p, 'Menu'); await click(p, 'Hint'); ok(/^Hint 1/.test(await status(p)), 'a hint shows'); await click(p, 'Menu'); await click(p, 'Second hint'); ok(/^Hint 2: Word 2 is Right/.test(await status(p)), 'the second hint names a word');
-    await click(p, 'Menu'); await click(p, 'Settings'); await click(p, 'Back'); await click(p, 'Choose a room'); ok(await title(p) === 'Choose a chapter' && await p.locator('.btn[disabled]').count() === 2, 'the later story chapters are locked, and the new ones are open'); await click(p, 'The apprentice'); ok(await p.locator('.btn[disabled]').count() === 0, 'two rooms past the first unsolved one are open');
+    await click(p, 'Menu'); await click(p, 'Settings'); await click(p, 'Back'); await click(p, 'Choose a room'); ok(await title(p) === 'Choose a chapter' && await p.locator('.btn[disabled]').count() === 6, 'one solved room is not enough to open a chapter'); await click(p, 'The apprentice'); ok(await p.locator('.btn[disabled]').count() === 0, 'every room in an open chapter is open'); ok(/Solve 1 more room here to open The potion pantry/.test(await p.innerText('#body')), 'it says what opens the next chapter');
     await click(p, 'Back'); await click(p, 'Back'); await click(p, 'Back to'); ok(await strip(p) === 'Fetch Right Pour Left Pour Stop', 'the menu leads back to the room'); await click(p, 'Menu'); await click(p, 'Choose a room'); await click(p, 'The apprentice');
     await click(p, '3.'); ok(await strip(p) === 'Gap Right Gap Gap Pour Stop', 'a saved spell that breaks a seal is ignored'); await click(p, 'Run'); ok(/Word 1 is still a gap/.test(await status(p)), 'Run stops at a gap'); ok((await saved(p)).done.length === 1, 'nothing is marked solved by looking');
   },
@@ -93,15 +93,24 @@ const jobs = {
     }
   },
   async 'new rules are explained once, and rooms that loop can fail in their own ways'(b) {
-    const p = await open(b); await choose(p, 'Choose a room'); await choose(p, 'Round and round'); await choose(p, '13.');
-    ok(await title(p) === 'No more Stop' && await lit(p) === 'Start', 'the rule comes first'); await tap(p, 'Enter'); ok((await title(p)).startsWith('Room 13'), 'then the room');
+    const some = [...ROOMS.slice(0, 18), ...ROOMS.slice(22, 24), ...ROOMS.slice(28, 30), ...ROOMS.slice(34, 36)].map(r => r.id);
+    const p = await open(b, { progress: { version: 1, rules: [], done: some, current: null, spells: {} } }); await choose(p, 'Choose a room'); await choose(p, 'Round and round'); await choose(p, '19.');
+    ok(await title(p) === 'No more Stop' && await lit(p) === 'Start', 'the rule comes first'); await tap(p, 'Enter'); ok((await title(p)).startsWith('Room 19'), 'then the room');
     await tap(p, 'Enter'); ok(!(await p.innerText('#choices')).includes('Stop'), 'there is no Stop to choose'); for (const w of ['Left', 'Left', 'Left']) await click(p, w); await click(p, 'Run'); await ran(p);
     ok(await title(p) === 'They will never rest!' && /round in circles/.test(await status(p)), 'a spell that gets nowhere is noticed'); await click(p, 'Continue'); ok(await lit(p) === '1 Left', 'and leads back to the first word');
     for (const [n, w] of [['1', 'Fetch'], ['2', 'Pour'], ['3', 'Right']]) { await click(p, n); await click(p, w); } await click(p, 'Run'); await ran(p); ok(await title(p) === 'The floor is flooded!' && /^Round 2, word 2, Pour/.test(await status(p)), 'a flood names the round, got ' + await status(p));
     await click(p, 'Continue'); await click(p, '3'); await click(p, 'Left'); for (let i = 0; i < 3; i++) await click(p, 'Step'); ok(/Round 2/.test(await p.innerText('.round')) && /That was round 1/.test(await status(p)), 'the rounds are counted');
-    await click(p, 'Menu'); ok(/There is no Stop/.test(await p.innerText('#body')), 'the menu repeats the rule'); await click(p, 'Choose a room'); await click(p, 'Round and round'); await click(p, '14.'); ok((await title(p)).startsWith('Room 14'), 'the rule is not explained twice');
-    await click(p, 'Menu'); await click(p, 'Choose a room'); await click(p, 'Round and backwards'); await click(p, '25.'); ok(await title(p) === 'Twig hears it backwards', 'a chapter with two rules explains only the new one'); await click(p, 'Start'); ok((await title(p)).startsWith('Room 25'), 'and then starts'); await click(p, 'Menu'); ok(/no Stop.*Twig hears/s.test(await p.innerText('#body')), 'its menu repeats both'); await click(p, 'Choose a room'); await click(p, 'Round and round'); await click(p, '14.');
-    await p.reload(); await p.waitForSelector('.btn'); await click(p, 'Continue: room 14'); ok((await title(p)).startsWith('Room 14'), 'or after closing the page');
+    await click(p, 'Menu'); ok(/There is no Stop/.test(await p.innerText('#body')), 'the menu repeats the rule'); await click(p, 'Choose a room'); await click(p, 'Round and round'); await click(p, '20.'); ok((await title(p)).startsWith('Room 20'), 'the rule is not explained twice');
+    await click(p, 'Menu'); await click(p, 'Choose a room'); await click(p, 'Round and backwards'); await click(p, '37.'); ok(await title(p) === 'Twig hears it backwards', 'a chapter with two rules explains only the new one'); await click(p, 'Start'); ok((await title(p)).startsWith('Room 37'), 'and then starts'); await click(p, 'Menu'); ok(/no Stop.*Twig hears/s.test(await p.innerText('#body')), 'its menu repeats both'); await click(p, 'Choose a room'); await click(p, 'Round and round'); await click(p, '20.');
+    await p.reload(); await p.waitForSelector('.btn'); await click(p, 'Continue: room 20'); ok((await title(p)).startsWith('Room 20'), 'or after closing the page');
+  },
+  async 'any two solved rooms open the next chapter'(b) {
+    const p = await open(b, { progress: solved(1, FULL) }), shut = () => p.locator('.btn[disabled]').count(); await click(p, 'Continue: room 2'); await tap(p, 'Enter'); await ran(p);
+    ok(await p.textContent('#goal') === 'New chapter open: The potion pantry!', 'the win says so, got ' + await p.textContent('#goal')); await click(p, 'Menu'); await click(p, 'Choose a room'); ok(await shut() === 5, 'one more chapter is open');
+    await click(p, 'The potion pantry'); ok(await p.locator('.btn').count() === 7 && await shut() === 0, 'with all six of its rooms'); await click(p, '12.'); await click(p, 'Run'); await ran(p); ok(await title(p) === 'Room solved!' && await lit(p) === 'Choose a room', 'the last room does not lead into a locked chapter'); await click(p, 'Choose a room'); ok(await title(p) === 'The potion pantry', 'but back to this one');
+    await click(p, '8.'); await click(p, 'Run'); await ran(p); ok(/The laundry/.test(await p.textContent('#goal')), 'any two will do'); await click(p, 'Play again'); await click(p, 'Run'); await ran(p); ok(!/New chapter/.test(await p.textContent('#goal')), 'and it is only said once');
+    // Someone who solved a later room before this rule keeps that chapter.
+    const old = await open(b, { progress: { version: 1, rules: ['loop'], done: ['never-ending'], current: 'never-ending', spells: {} } }); await click(old, 'Choose'); ok(await old.locator('.btn[disabled]').count() === 5, 'an earlier player keeps what they had');
   },
   async 'inside a hub'(b) {
     const p = await open(b, { url: URL + 'tools/hub-fixture.html', prefs: null }), f = p.frame({ url: /index\.html/ }); await p.waitForTimeout(400);
@@ -112,14 +121,14 @@ const jobs = {
   },
   async 'automated accessibility rules'(b) {
     for (const contrast of [false, true]) {
-      const p = await open(b, { progress: solved(8, FULL), display: { contrast } }); await p.addScriptTag({ path: axe });
+      const p = await open(b, { progress: solved(20, FULL), display: { contrast } }); await p.addScriptTag({ path: axe });
       const check = async where => { const v = await p.evaluate(async () => (await axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map(v => v.id + ': ' + v.nodes[0].html.slice(0, 120))); for (const m of v) ok(false, 'axe ' + where + (contrast ? ' (contrast)' : '') + ': ' + m); };
-await check('title'); await click(p, 'Continue'); await check('room'); await click(p, 'Step'); await check('step'); await click(p, '2'); await check('picker'); await click(p, 'Back'); await click(p, 'Menu'); await check('menu'); await click(p, 'Choose'); await check('chapters'); await click(p, 'Round'); await check('rooms'); await click(p, '13.'); await check('loop room'); await click(p, 'Menu'); await click(p, 'Settings'); await check('settings');
+await check('title'); await click(p, 'Continue'); await check('room'); await click(p, 'Step'); await check('step'); await click(p, '2'); await check('picker'); await click(p, 'Back'); await click(p, 'Menu'); await check('menu'); await click(p, 'Choose'); await check('chapters'); await click(p, 'Round'); await check('rooms'); await click(p, '19.'); await check('loop room'); await click(p, 'Menu'); await click(p, 'Settings'); await check('settings');
     }
   },
 };
 // The rooms in four parts, to run side by side. Every word is chosen by scanning, then Run plays them.
-for (const [first, end] of [[0, 4], [4, 7], [7, 10], [10, 14], [14, 17], [17, 20], [20, 24], [24, 28]]) jobs[`two switches solve rooms ${first + 1} to ${end}`] = async b => {
+for (const [first, end] of [[0, 4], [4, 8], [8, 12], [12, 16], [16, 20], [20, 25], [25, 30], [30, 34], [34, 38], [38, 42]]) jobs[`two switches solve rooms ${first + 1} to ${end}`] = async b => {
   const p = await open(b, { progress: first ? solved(first) : undefined });
   await choose(p, first ? 'Continue' : 'Play');
   for (let i = first; i < end; i++) {
@@ -130,7 +139,7 @@ for (const [first, end] of [[0, 4], [4, 7], [7, 10], [10, 14], [14, 17], [17, 20
     ok(/It worked/.test(await status(p)), 'room ' + (i + 1) + ' is won'); ok((await saved(p)).done.includes(room.id), 'room ' + (i + 1) + ' is saved');
     console.log(`  room ${i + 1}: ${gaps.length} gaps, ${presses} presses to fill and run`);
     ok(/Next room|Finish/.test(await lit(p)), 'the way on is lit'); await tap(p, 'Enter');
-    if (i === 11) { ok(await title(p) === 'The master is impressed', 'the story has its ending'); await choose(p, 'Try a new rule'); }
+    if (i === 17) { ok(await title(p) === 'The master is impressed', 'the story has its ending'); await choose(p, 'Try a new rule'); }
   }
   if (end === ROOMS.length) ok(await title(p) === 'Choose a chapter', 'the last room leads back to the chapters');
 };
@@ -155,13 +164,14 @@ for (const size of [[1920, 1080], [1280, 720], [1024, 768], [1024, 600], [768, 1
       });
       for (const m of bad) ok(false, tag + ', ' + where + ': ' + m);
     };
-    await check('title'); await click(p, 'Choose a room'); await check('chapters'); await click(p, 'The laundry'); await check('rooms'); await click(p, '12.'); await check('room 12'); await click(p, 'Menu'); await check('menu'); await click(p, 'Hint'); await check('hint 1'); await click(p, 'Menu'); await click(p, 'Second'); await check('hint 2');
+    await check('title'); await click(p, 'Choose a room'); await check('chapters'); await click(p, 'The laundry'); await check('rooms'); await click(p, '18.'); await check('room 18'); await click(p, 'Menu'); await check('menu'); await click(p, 'Hint'); await check('hint 1'); await click(p, 'Menu'); await click(p, 'Second'); await check('hint 2');
     await click(p, '4'); await check('picker'); await click(p, 'Back'); for (let i = 0; i < 10; i++) { await click(p, 'Step'); await check('step ' + (i + 1)); }
     await click(p, 'Finish'); await check('ending');
-    for (const [i, r] of ROOMS.entries()) { await click(p, 'Choose a room'); await click(p, CHAPTERS[r.chapter].name); if (i % 4 === 0) await check('chapter ' + r.chapter); await click(p, (i + 1) + '.'); await check('room ' + (i + 1)); if (!i) { for (let k = 0; k < 5; k++) await click(p, 'Step'); await check('flood'); await p.waitForTimeout(500); await click(p, 'Continue'); await check('after a flood'); } await click(p, 'Menu'); }
+    for (const [i, r] of ROOMS.entries()) { await click(p, 'Choose a room'); await click(p, CHAPTERS[r.chapter].name); if (i % 6 === 0) await check('chapter ' + r.chapter); await click(p, (i + 1) + '.'); await check('room ' + (i + 1)); if (!i) { for (let k = 0; k < 5; k++) await click(p, 'Step'); await check('flood'); await p.waitForTimeout(500); await click(p, 'Continue'); await check('after a flood'); } await click(p, 'Menu'); }
     await click(p, 'Settings'); await check('settings'); await click(p, 'Back'); await click(p, 'Main menu'); await click(p, 'How'); for (let i = 0; i < 5; i++) { await check('how ' + i); await click(p, 'Next page'); } await click(p, 'Back'); await click(p, 'Credits'); await check('credits');
-    for (const c of ['Round', 'Backwards']) { await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('broom-progress')); s.rules = []; localStorage.setItem('broom-progress', JSON.stringify(s)); }); await p.reload(); await p.waitForSelector('.btn'); await click(p, 'Choose'); await click(p, c); await click(p, c === 'Round' ? '13.' : '17.'); await check('rule: ' + c); }
+    for (const c of ['Round', 'Backwards']) { await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('broom-progress')); s.rules = []; localStorage.setItem('broom-progress', JSON.stringify(s)); }); await p.reload(); await p.waitForSelector('.btn'); await click(p, 'Choose'); await click(p, c); await click(p, c === 'Round' ? '19.' : '25.'); await check('rule: ' + c); }
     await p.context().close();
+    const q = await open(b, { size, progress: solved(1), display: { text, contrast } }); await click(q, 'Choose'); const locked = await q.evaluate(() => ({ scroll: document.documentElement.scrollHeight - innerHeight, low: Math.max(...[...document.querySelectorAll('.btn')].map(b => b.getBoundingClientRect().bottom)) - innerHeight, clip: [...document.querySelectorAll('.btn')].some(b => b.scrollWidth > b.clientWidth + 1) })); ok((text && size[0] < 760 && size[1] <= 760) || (locked.low < 1 && !locked.clip), tag + ': chapters with locks do not fit ' + JSON.stringify(locked)); await q.context().close();
   }
 };
 (async () => {

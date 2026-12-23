@@ -1,6 +1,6 @@
 {
   "name": "broom",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Broom, Stop! An untimed spell puzzle for one or two switches.",
   "scripts": { "test": "node --test \"tests/*.test.cjs\"", "solve": "node tools/solve.cjs" }

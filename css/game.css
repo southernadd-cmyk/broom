@@ -76,7 +76,7 @@ body.page .btn { min-height: 52px; justify-content: flex-start; text-align: left
 html:not(.hc):not(.large-text) body.title h1 { font-size: clamp(46px, 5.6vw, 104px); line-height: 1.05; }
 body.wide #screen { width: min(100%, 1240px); margin: 0 auto; padding: 14px 24px; }
 body.wide #choices { grid-template-columns: 1fr 1fr; }
-.btn canvas { display: none; }
+.btn canvas { display: none; } .btn .lock { background: none; box-shadow: none; width: 24px; height: 24px; order: 1; margin-left: auto; } body.rooms .btn:not(:last-child) span { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; } .btn small { font-size: .9em; font-weight: 500; color: var(--dim); white-space: nowrap; }
 
 /* ── Wood, brass and parchment ── */
 html:not(.hc) :is(.btn, .card, #status) { image-rendering: pixelated; }
@@ -118,10 +118,14 @@ html.hc .tab { box-shadow: 0 0 0 2px #fff; }
 /* ── Choosing a room: a picture of each ── */
 @media (min-width: 760px) and (min-height: 561px) {
   body.rooms #choices { grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 20px 0; } body.rooms .btn { grid-column: span 6; margin-inline: 11px; }
-  /* Seven chapters: four, then three in the middle. Four rooms: two and two. */
-  body.rooms .btn:nth-child(5):nth-last-child(4) { grid-column: 4 / span 6; } body.rooms .btn:first-child:nth-last-child(5), body.rooms .btn:first-child:nth-last-child(5) ~ .btn { grid-column: span 12; }
+  /* Seven chapters: four, then three in the middle. */
+  body.rooms .btn:nth-child(5):nth-last-child(4) { grid-column: 4 / span 6; }
   body.rooms .btn { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 0; padding: 0; text-align: center; font-size: .92rem; min-height: 0; }
   body.rooms .btn canvas { display: block; width: 100%; height: clamp(60px, 23vh, 330px); object-fit: cover; object-position: 50% 100%; } body.rooms .btn span { padding: 5px 4px 4px; }
+  body.rooms .btn:not(:last-child) span { flex: none; display: block; } body.rooms .btn small { display: block; font-size: .86em; font-weight: 500; color: var(--dim); } body.rooms .btn.solved small { color: inherit; }
+  body.rooms .btn { position: relative; } body.rooms .btn .lock { position: absolute; left: 50%; top: calc(clamp(60px, 23vh, 330px) / 2); transform: translate(-50%, -50%); width: 60px; height: 60px; background: none; box-shadow: none; }
+  /* Six rooms: three and three. */
+  body.rooms .btn:first-child:nth-last-child(7), body.rooms .btn:first-child:nth-last-child(7) ~ .btn { grid-column: span 8; }
   body.rooms .btn[disabled] canvas { filter: grayscale(1) brightness(.35); }
   html:not(.hc) body.rooms .btn.solved span { background: rgba(31,107,74,.9); }
   html body.rooms #choices .btn:last-child { grid-column: 1 / -1; justify-self: center; width: 260px; min-height: 48px; justify-content: center; }

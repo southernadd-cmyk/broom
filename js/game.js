@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const R = BroomRules, W = BroomWords, Scene = BroomScene, { ROOMS, CHAPTERS, RULES } = BroomRooms;
+  const R = BroomRules, W = BroomWords, Scene = BroomScene, { ROOMS, CHAPTERS, RULES, OPENS } = BroomRooms;
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 
   // ── Saves and preferences ─────────────────────────────────
@@ -23,10 +23,11 @@
   const progress = { version: 1, done: ROOMS.map(r => r.id).filter(id => Array.isArray(saved.done) && saved.done.includes(id)), current: null, spells: {}, rules: Object.keys(RULES).filter(c => Array.isArray(saved.rules) && saved.rules.includes(c)) };
   for (const r of ROOMS) if (saved.spells && R.validSpell(r, saved.spells[r.id])) progress.spells[r.id] = saved.spells[r.id];
   const isDone = i => progress.done.includes(ROOMS[i].id);
-  // The story chapters are one long line of rooms. Each chapter with a rule of its own is a line by itself.
-  // Two rooms past the first unsolved one in a line are open too, so nobody gets stuck or held back.
-  const line = i => { const c = ROOMS[i].chapter; return CHAPTERS[c].rules.length ? c : 'story'; };
-  const isOpen = i => { const n = ROOMS.findIndex((_, k) => line(k) === line(i) && !isDone(k)); return n < 0 || i <= n + 2 || isDone(i); };
+  // One rule for every chapter: it opens, with all its rooms, when OPENS rooms are solved in the one before.
+  // A chapter with a room already solved stays open, so nobody loses anything.
+  const ORDER = Object.keys(CHAPTERS), inChapter = c => ROOMS.map((r, i) => r.chapter === c ? i : -1).filter(i => i >= 0), solvedIn = c => inChapter(c).filter(isDone).length;
+  const chapterOpen = c => { const k = ORDER.indexOf(c); return k === 0 || solvedIn(c) > 0 || solvedIn(ORDER[k - 1]) >= OPENS; };
+  const isOpen = i => chapterOpen(ROOMS[i].chapter);
   { const i = ROOMS.findIndex(r => r.id === saved.current); if (i >= 0 && isOpen(i)) progress.current = saved.current; }
   const saveProgress = () => store.write('progress', progress);
 
@@ -89,7 +90,8 @@
       if (c.solved) b.classList.add('solved');
       if (c.picture) { const cv = el('canvas'); cv.setAttribute('aria-hidden', 'true'); c.picture(cv); b.append(cv); }
       if (c.icon) { const im = el('img'); im.alt = ''; im.src = Scene.icon(c.icon); b.append(im); }
-      b.append(el('span', c.label));
+      if (c.picture && c.disabled) { const im = el('img', undefined, 'lock'); im.alt = ''; im.src = Scene.icon('lock'); b.append(im); }
+      const words = el('span', c.label); if (c.note) words.append(' ', el('small', c.note)); b.append(words);
       return item(b, c);
     });
     $('choices').replaceChildren(...buttons.map(i => i.el)); $('choices').className = spec.picker ? 'words' : '';
@@ -197,12 +199,12 @@
   function showRoom({ keepId = null, say = null, redraw = false, line = W.outcome(play.test) } = {}) {
     const t = play.test, end = t.state.outcome, next = t.spell[t.state.pointer]; play.picking = null; play.running = false;
     const undo = { id: 'undo', label: 'Undo', act: undoStep }, menu = { id: 'menu', label: 'Menu', act: () => { play.anim = null; showMenu(); } };
-    const choices = end === 'win' ? [play.i === STORY - 1 ? { id: 'next', main: true, label: 'Finish', act: showFinale } : play.i === ROOMS.length - 1 ? { id: 'next', main: true, label: 'Finish', act: () => showRooms(() => showMain('rooms')) } : { id: 'next', main: true, label: 'Next room', act: () => enter(play.i + 1) }, { id: 'again', label: 'Play again', act: replay }, menu]
+    const choices = end === 'win' ? [play.i === STORY - 1 ? { id: 'next', main: true, label: 'Finish', act: showFinale } : play.i === ROOMS.length - 1 ? { id: 'next', main: true, label: 'Finish', act: () => showRooms(() => showMain('rooms')) } : isOpen(play.i + 1) ? { id: 'next', main: true, label: 'Next room', act: () => enter(play.i + 1) } : { id: 'next', main: true, label: 'Choose a room', act: () => showChapter(play.room.chapter, () => showMain('rooms')) }, { id: 'again', label: 'Play again', act: replay }, menu]
       : [{ id: 'run', main: true, label: 'Run', act: run }, { id: 'step', label: 'Step' + (next ? ': ' + W.LABEL[next] : ''), act: oneStep }, ...(t.past.length ? [undo] : []), menu];
     drawWords(line);
-    show({ title: end === 'win' ? 'Room solved!' : roomTitle(play.i), goal: end === 'win' ? 'Every tub is exactly full.' : play.room.goal, room: true, won: end === 'win', choices, cards: end === 'win' ? null : pick, keepId, say, redraw });
+    show({ title: end === 'win' ? 'Room solved!' : roomTitle(play.i), goal: end === 'win' ? play.opened ? 'New chapter open: ' + play.opened + '!' : 'Every tub is exactly full.' : play.room.goal, room: true, won: end === 'win', choices, cards: end === 'win' ? null : pick, keepId, say, redraw });
   }
-  function replay() { play.test = R.newTest(play.room, play.test.spell); play.anim = null; showRoom({ say: 'Ready to play again.' }); }
+  function replay() { play.test = R.newTest(play.room, play.test.spell); play.anim = null; play.opened = null; showRoom({ say: 'Ready to play again.' }); }
 
   // Choosing a word. While there are still gaps, the next one opens by itself; then Run is ready.
   function pick(slot, said = '') {
@@ -220,11 +222,11 @@
   }
 
   // ── Saying the spell ──────────────────────────────────────
-  function takeStep() {
+  function takeStep(ms = 640) {
     const t = play.test, before = t.state; if (!R.stepTest(t)) return false;
-    play.anim = moving() ? { before, at: performance.now(), ms: 640 } : null;
+    play.anim = moving() ? { before, at: performance.now(), ms } : null;
     const end = t.state.outcome; sound.step(t.last.events, end); play.since = performance.now();
-    if (end === 'win') { if (!progress.done.includes(play.room.id)) progress.done.push(play.room.id); progress.current = (ROOMS[play.i + 1] || play.room).id; saveProgress(); }
+    if (end === 'win') { const next = ORDER[ORDER.indexOf(play.room.chapter) + 1], shut = next && !chapterOpen(next); if (!progress.done.includes(play.room.id)) progress.done.push(play.room.id); play.opened = shut && chapterOpen(next) ? CHAPTERS[next].name : null; progress.current = (ROOMS[play.i + 1] && isOpen(play.i + 1) ? ROOMS[play.i + 1] : play.room).id; saveProgress(); }
     return true;
   }
   function atGap(keepId) { const g = play.test.state.pointer; showRoom({ keepId: keepId || 'slot' + g, say: 'The spell stops at word ' + (g + 1) + ', which is a gap.', line: { who: 'apprentice', mood: 'worried', text: 'Word ' + (g + 1) + ' is still a gap. What comes next?' } }); }
@@ -240,7 +242,7 @@
   }
   function ended() {
     const t = play.test, line = W.outcome(t), end = t.state.outcome;
-    if (end === 'win') { showRoom({ keepId: 'next', say: line.text + ' Next.' }); return; }
+    if (end === 'win') { showRoom({ keepId: 'next', say: line.text + (play.opened ? ' New chapter open: ' + play.opened + '.' : '') + ' Next.' }); return; }
     const gaps = R.gaps(play.room), again = !play.room.loop && t.past.length > t.spell.length, g = again ? gaps[gaps.length - 1] : gaps.filter(i => i <= t.last.at).pop() ?? gaps[0];   // a spell that began again needs a look at its end
     showFail(end === 'spill' ? 'The floor is flooded!' : 'They stopped too soon!', g);
   }
@@ -263,8 +265,9 @@
       if (play !== mine || !play.running || play.ticket !== ticket) return;
       if (document.hidden) { setTimeout(go, 500); return; }
       const t = play.test; if (R.atGap(t)) { stopRun(() => atGap()); return; }
-      takeStep(); drawWords(W.outcome(t)); drawStrip({}); paint();
-      if (!t.state.outcome && !t.last.repeated) { speech.speak(W.LABEL[t.last.word]); setTimeout(go, t.past.length < t.spell.length ? 900 : 760); return; }   // later rounds are a little quicker
+      // By the third round the pattern is clear, so the brooms hurry, and only the round is said.
+      const n = t.spell.length, round = Math.floor(t.past.length / n) + 1; takeStep(round > 2 ? 380 : 640); drawWords(W.outcome(t)); drawStrip({}); paint();
+      if (!t.state.outcome && !t.last.repeated) { if (round < 3) speech.speak(W.LABEL[t.last.word]); else if (t.last.at === 0) speech.speak('Round ' + round); setTimeout(go, round > 2 ? 440 : round > 1 ? 760 : 900); return; }
       setTimeout(() => { if (play === mine && play.running && play.ticket === ticket) stopRun(t.state.outcome ? ended : () => showFail(play.room.loop ? 'They will never rest!' : 'They will never stop!', R.gaps(play.room)[play.room.loop ? 0 : R.gaps(play.room).length - 1])); }, moving() ? 700 : 300);
     };
     setTimeout(go, 350);
@@ -282,7 +285,7 @@
   function showMain(keepId = null) {
     const i = ROOMS.findIndex(r => r.id === progress.current), started = i >= 0; play = null;
     show({ isTitle: true, title: 'Broom, Stop!', keepId, say: 'Broom, Stop! Main menu.',
-      paragraphs: [storyDone() ? 'The floor is dry, and the brooms are resting. The master is nearly smiling.' : 'The brooms are flooding the workshop, and you have forgotten the word that stops them.', { note: 'One spell. Two brooms. Take as long as you like.' + (started && ['deep', 'both'].some(isNew) ? ' New chapters are open in Choose a room.' : '') }],
+      paragraphs: [storyDone() ? 'The floor is dry, and the brooms are resting. The master is nearly smiling.' : 'The brooms are flooding the workshop, and you have forgotten the word that stops them.', { note: 'One spell. Two brooms. Take as long as you like.' }],
       choices: [
         { id: 'play', label: started ? 'Continue: room ' + (i + 1) : 'Play', act: () => enter(started ? i : 0) },
         { id: 'rooms', label: 'Choose a room', act: () => showRooms(() => showMain('rooms')) },
@@ -292,21 +295,21 @@
   }
   // First a chapter, then one of its rooms: fewer things to scan past than one long list.
   const preview = i => c => { const room = ROOMS[i], state = R.newState(room); Scene.drawLane(c, { room, lane: i % 2, before: state, after: state, event: null, outcome: null, since: 99, t: 1, time: 0, aspect: 2.3, height: 160, contrast: highContrast() }); };
-  const inChapter = c => ROOMS.map((r, i) => r.chapter === c ? i : -1).filter(i => i >= 0);
-  // A chapter with its own rules is new until something has been written in one of its rooms.
-  const isNew = c => CHAPTERS[c].rules.length > 0 && inChapter(c).every(i => !isDone(i) && !progress.spells[ROOMS[i].id]);
+  const rooms = n => n + (n === 1 ? ' room' : ' rooms');
+  // What it takes to open the chapter after c, or nothing if it is open already.
+  const nextUp = c => { const next = ORDER[ORDER.indexOf(c) + 1]; return next && !chapterOpen(next) ? 'Solve ' + (solvedIn(c) ? rooms(OPENS - solvedIn(c)).replace(' room', ' more room') : 'any ' + rooms(OPENS)) + ' here to open ' + CHAPTERS[next].name + '.' : ''; };
   function showRooms(back, keepId = null) {
-    const now = ROOMS.find(r => r.id === progress.current) || ROOMS[0];
-    show({ title: 'Choose a chapter', wide: true, rooms: true, say: 'Choose a chapter.', paragraphs: [{ note: progress.done.length + ' of ' + ROOMS.length + ' rooms solved.' }], keepId: keepId || now.chapter, choices: [
-      ...Object.entries(CHAPTERS).map(([c, { name }]) => { const all = inChapter(c), n = all.filter(isDone).length, open = all.some(isOpen);
-        return { id: c, label: open ? name + (n === all.length ? ' ✓' : ': ' + ( isNew(c) ? 'new!' : n + ' of ' + all.length)) : name + ': locked', speak: name + '. ' + (open ? n + ' of ' + all.length + ' solved' : 'Locked'), disabled: !open, solved: n === all.length, picture: preview(all[0]), act: () => showChapter(c, back) }; }),
+    const now = (ROOMS.find(r => r.id === progress.current) || ROOMS[0]).chapter, locked = ORDER.some(c => !chapterOpen(c));
+    show({ title: 'Choose a chapter', wide: true, rooms: true, say: 'Choose a chapter.', paragraphs: [{ note: progress.done.length + ' of ' + ROOMS.length + ' rooms solved.' + (locked ? ' Solve any ' + OPENS + ' rooms in a chapter to open the next one.' : '') }], keepId: keepId || (chapterOpen(now) ? now : ORDER[0]), choices: [
+      ...ORDER.map(c => { const all = inChapter(c), n = solvedIn(c), open = chapterOpen(c), note = !open ? 'Locked' : n === all.length ? 'Solved ✓' : n + ' of ' + all.length;
+        return { id: c, label: CHAPTERS[c].name, note, speak: CHAPTERS[c].name + '. ' + note.replace(' ✓', '') + (/of/.test(note) ? ' solved' : ''), disabled: !open, solved: n === all.length, picture: preview(all[0]), act: () => showChapter(c, back) }; }),
       { id: 'back', label: 'Back', act: back },
     ] });
   }
   function showChapter(c, back) {
-    const all = inChapter(c), here = all.find(i => ROOMS[i].id === progress.current) ?? all.find(i => !isDone(i)) ?? all[0], locked = all.some(i => !isOpen(i));
-    show({ title: CHAPTERS[c].name, wide: true, rooms: true, say: CHAPTERS[c].name + '.', paragraphs: [{ note: locked ? 'Solve a room to open more. Two rooms ahead are always open.' : 'Every room in this chapter is open.' }], keepId: ROOMS[here].id, choices: [
-      ...all.map(i => { const r = ROOMS[i]; return { id: r.id, label: (i + 1) + '. ' + (isOpen(i) ? r.name + (isDone(i) ? ' ✓' : '') : 'Locked'), speak: 'Room ' + (i + 1) + '. ' + r.name + (isDone(i) ? '. Solved' : ''), disabled: !isOpen(i), solved: isDone(i), picture: preview(i), act: () => enter(i) }; }),
+    const all = inChapter(c), here = all.find(i => ROOMS[i].id === progress.current) ?? all.find(i => !isDone(i)) ?? all[0];
+    show({ title: CHAPTERS[c].name, wide: true, rooms: true, say: CHAPTERS[c].name + '. ' + nextUp(c), paragraphs: [{ note: solvedIn(c) + ' of ' + all.length + ' solved. ' + nextUp(c) }], keepId: ROOMS[here].id, choices: [
+      ...all.map(i => { const r = ROOMS[i], note = isDone(i) ? 'Solved ✓' : 'To do'; return { id: r.id, label: (i + 1) + '. ' + r.name, note, speak: 'Room ' + (i + 1) + '. ' + r.name + '. ' + note.replace(' ✓', ''), solved: isDone(i), picture: preview(i), act: () => enter(i) }; }),
       { id: 'back', label: 'Back', act: () => showRooms(back, c) },
     ] });
   }
@@ -324,7 +327,7 @@
     const said = ['The master looks at the tubs. He looks at the brooms. He looks at you for a very long time.', '"Dry," he says at last. "Quite dry." It is the nicest thing he has ever said to you.'];
     play = null;
     show({ title: 'The master is impressed', paragraphs: [...said, { note: 'You have finished the story: ' + STORY + ' rooms. The other chapters have new rules, and harder spells.' }], say: said.join(' '), choices: [
-      { id: 'more', main: true, label: 'Try a new rule', act: () => enter(STORY) },
+      { id: 'more', main: true, label: 'Try a new rule', act: () => isOpen(STORY) ? enter(STORY) : showRooms(() => showMain('rooms')) },
       { id: 'rooms', label: 'Choose a room', act: () => showRooms(() => showMain()) }, { id: 'main', label: 'Main menu', act: () => showMain() }, { id: 'exit', label: exitLabel(), act: exitGame },
     ] });
   }

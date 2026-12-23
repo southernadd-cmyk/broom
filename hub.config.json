@@ -3,7 +3,7 @@
   "id": "broom",
   "title": "Broom, Stop!",
   "description": "One spell, two brooms, and a flooded workshop. Work out the words that fill every tub, then stop. No time limits.",
-  "version": "0.7",
+  "version": "0.8",
   "launchPath": "./",
   "image": "cover.webp",
   "standalone": true,

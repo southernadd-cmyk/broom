@@ -309,6 +309,7 @@
     if (word === 'left' || word === 'right') { const q = (x, y, w, h, c) => p.r(word === 'left' ? 30 - x - w : x, y, w, h, c); q(2, 10, 14, 10, OUT); for (let i = 0; i < 13; i++) q(15 + i, 2 + i, 1, 26 - i * 2, OUT); q(4, 12, 12, 6, '#2f9e58'); for (let i = 0; i < 10; i++) q(16 + i, 5 + i, 1, 20 - i * 2, '#2f9e58'); q(4, 12, 13, 2, '#7fe0a0'); }
     if (word === 'stop') { for (let i = 0; i < 28; i++) { const w = i < 8 ? 6 + i : i > 19 ? 6 + 27 - i : 14; p.r(15 - w, 1 + i, w * 2, 1, OUT); if (i > 1 && i < 26) p.r(17 - w, 1 + i, w * 2 - 4, 1, i < 5 ? '#f0707a' : '#c8323e'); } p.r(7, 12, 16, 6, '#fff'); }
     if (word === 'loop') { p.disc(14, 17, 11, 11, '#f0bd4a'); p.disc(14, 17, 6, 6, '#2c1c4c'); p.r(14, 3, 14, 13, '#2c1c4c'); for (let i = 0; i < 9; i++) p.r(14 + i, i, 1, 18 - i * 2, '#ffe08a'); }
+    if (word === 'lock') { p.r(8, 3, 14, 12, OUT); p.r(10, 1, 10, 4, OUT); p.r(10, 3, 10, 12, '#c9ced8'); p.r(13, 6, 4, 9, OUT); p.r(4, 14, 22, 15, OUT); p.r(5, 13, 20, 15, '#d19a3c'); p.r(5, 13, 20, 2, '#ffe29a'); p.r(5, 26, 20, 2, '#8a5a1c'); p.disc(15, 19, 2, 2, OUT); p.r(14, 20, 3, 5, OUT); }
     if (word === 'gap') { p.text('?', 9, 4, '#8a5a12', 3); }
     return icons[word] = art.toDataURL();
   }
