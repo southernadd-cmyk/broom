@@ -12,7 +12,7 @@ const pail = { pitch: 26, paint: { Galvanised: '#aeb9c8', Iron: '#5d6678' } }, t
 const LIST = [   // name, model, height in pixels, options
   ['bristle', 'broom', 100, B], ['bristle-l', 'broom', 100, { ...B, roll: 11 }], ['bristle-r', 'broom', 100, { ...B, roll: -11 }],
   ['twig', 'broom', 78, T], ['twig-l', 'broom', 78, { ...T, roll: 11 }], ['twig-r', 'broom', 78, { ...T, roll: -11 }],
-  ['pail', 'bucket-metal', 29, pail], ['pail-full', 'bucket-metal', 29, { ...pail, water: true }], ['pail-tip', 'bucket-metal', 29, { ...pail, roll: 62 }],
+  ['pail', 'bucket-metal', 29, pail], ['pail-full', 'bucket-metal', 29, { ...pail, water: true }], ['pail-tip', 'bucket-metal', 22, { ...pail, hide: 'handle|grip', roll: 112 }],
   ['well', 'well', 74, { pitch: 20 }], ['tub', 'bucket', 45, tub],
   ['bookshelf', 'bookshelf', 84], ['globe', 'globe', 52, { yaw: 30 }], ['clock', 'clock-grandfather', 86], ['candelabra', 'candelabra', 34], ['books', 'book-stack', 20, { yaw: 20 }], ['telescope', 'telescope', 56, { yaw: 20 }], ['crate', 'crate', 32, { yaw: 20 }],
   ['herbs', 'hanging-herbs', 34], ['pots', 'hanging-pots', 34], ['spices', 'spice-rack', 30], ['stove', 'stove-kitchen', 82, { yaw: 12 }], ['barrel', 'barrel', 44], ['cauldron', 'cauldron', 46],
@@ -25,7 +25,7 @@ async function render(list) {
   const R = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true }), done = [];
   for (const [name, model, h, o = {}] of list) {
     const obj = (await new GLTFLoader().loadAsync('/glb/' + model + '.glb')).scene, s = new THREE.Scene(), w = new THREE.Group();
-    obj.traverse(m => { if (!m.isMesh) return; if (o.hide && m.name.includes(o.hide)) m.visible = false; const c = o.paint && o.paint[m.material.name]; if (c) { m.material = m.material.clone(); m.material.color.set(c); } });
+    obj.traverse(m => { if (!m.isMesh) return; if (o.hide && new RegExp(o.hide).test(m.name)) m.visible = false; const c = o.paint && o.paint[m.material.name]; if (c) { m.material = m.material.clone(); m.material.color.set(c); } });
     if (o.hide) { const gone = []; obj.traverse(m => { if (m.isMesh && !m.visible) gone.push(m); }); gone.forEach(m => m.removeFromParent()); }
     if (o.wide) obj.scale.set(o.wide, 1, o.wide);
     if (o.water) { const b = new THREE.Box3().setFromObject(obj.getObjectByName('Pail_body') || obj), z = b.getSize(new THREE.Vector3()), d = new THREE.Mesh(new THREE.CylinderGeometry(z.x * .47, z.x * .47, z.y * .05, 20), new THREE.MeshBasicMaterial({ color: '#4db4ff' })); d.position.set((b.min.x + b.max.x) / 2, b.max.y + z.y * .02, (b.min.z + b.max.z) / 2); obj.add(d); }

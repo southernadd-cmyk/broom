@@ -36,7 +36,9 @@
     // front, left, back and right, with a row for each step.
     const master = (x, y, col, row) => { if (WIZARD.naturalWidth) g.drawImage(WIZARD, col * 60, row * 90, 60, 90, Math.round(x - 30), Math.round(y - 90), 60, 90); };
     const apprentice = (x, y, step = 0) => { if (GEORGE.naturalWidth) g.drawImage(GEORGE, 0, step * 48, 48, 48, Math.round(x - 48), Math.round(y - 86), 96, 96); };
-    return { g, r, disc, text, fade, put, light, master, apprentice };
+    // A pail being emptied: its open mouth faces down and to the left, with the water still showing in it.
+    const tipped = (x, y) => { put('pail-tip', x, y); const l = Math.round(x - 11), t = Math.round(y - 21); for (let i = 0; i < 14; i++) { const w = Math.round(4 * Math.sin(Math.PI * (i + .5) / 14)); r(l + 1 + i * .4, t + 5 + i, w + 2, 1, OUT); r(l + 1 + i * .4, t + 5 + i, w + 1, 1, i < 4 ? '#6b7688' : '#4db4ff'); } };
+    return { g, r, disc, text, fade, put, light, master, apprentice, tipped };
   }
 
   // ── Walls, floor and furniture: painted once for each room and size, then kept ──
@@ -135,7 +137,7 @@
     const bx = cx + wide + 13 + (pose.bx || 0), by = y - 2 + (pose.by || 0) + (pose.bob || 0);
     if (!pose.by) shadow(p, bx, FRONT, 9);
     for (let i = 0; i < 4; i++) { const a = time * 1.6 + i * 1.57; p.r(bx + Math.cos(a) * 13, by - 14 + Math.sin(a) * 9, 1, 1, i % 2 ? '#ffe08a' : '#b9a4ff'); }
-    p.put(pose.tip ? 'pail-tip' : pose.full ? 'pail-full' : 'pail', bx, by);
+    if (pose.tip) p.tipped(bx, by); else p.put(pose.full ? 'pail-full' : 'pail', bx, by);
     if (pose.full && !pose.tip) { p.r(bx - 2, by - 12, 5, 5, '#2b8be0'); p.r(bx - 1, by - 14, 3, 2, '#2b8be0'); p.r(bx, by - 15, 1, 1, '#2b8be0'); p.r(bx - 1, by - 11, 1, 2, '#d6f3ff'); }   // a drop on the side marks a full pail
   }
 
@@ -246,7 +248,7 @@
     if (icons[word]) return icons[word];
     const art = blank(30, 30), p = pen(art.getContext('2d'));
     if (word === 'fetch') { p.put('pail-full', 15, 28); p.r(13, 15, 5, 5, '#2b8be0'); p.r(14, 13, 3, 2, '#2b8be0'); p.r(14, 16, 1, 2, '#d6f3ff'); }
-    if (word === 'pour') { p.put('pail-tip', 13, 21); p.r(22, 14, 4, 13, '#2b8be0'); p.r(23, 14, 1, 13, '#d6f3ff'); p.disc(22, 27, 6, 1, '#2b8be0'); }
+    if (word === 'pour') { p.tipped(18, 21); p.r(7, 13, 5, 14, '#2b8be0'); p.r(8, 14, 1, 12, '#d6f3ff'); p.disc(9, 27, 7, 1, '#2b8be0'); }
     if (word === 'left' || word === 'right') { const q = (x, y, w, h, c) => p.r(word === 'left' ? 30 - x - w : x, y, w, h, c); q(2, 10, 14, 10, OUT); for (let i = 0; i < 13; i++) q(15 + i, 2 + i, 1, 26 - i * 2, OUT); q(4, 12, 12, 6, '#2f9e58'); for (let i = 0; i < 10; i++) q(16 + i, 5 + i, 1, 20 - i * 2, '#2f9e58'); q(4, 12, 13, 2, '#7fe0a0'); }
     if (word === 'stop') { for (let i = 0; i < 28; i++) { const w = i < 8 ? 6 + i : i > 19 ? 6 + 27 - i : 14; p.r(15 - w, 1 + i, w * 2, 1, OUT); if (i > 1 && i < 26) p.r(17 - w, 1 + i, w * 2 - 4, 1, i < 5 ? '#f0707a' : '#c8323e'); } p.r(7, 12, 16, 6, '#fff'); }
     if (word === 'gap') { p.text('?', 9, 4, '#8a5a12', 3); }
