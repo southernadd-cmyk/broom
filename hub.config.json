@@ -8,5 +8,13 @@
   "image": "cover.webp",
   "standalone": true,
   "profileSaves": 1,
-  "hubs": { "switch": true, "benny": false }
+  "hubs": { "switch": true, "benny": false },
+  "achievements": [
+    {"id": "first-spell", "title": "First Spell", "description": "Solve your first room.", "progress": {"event": "room-solved", "target": 1}},
+    {"id": "ten-tidy-rooms", "title": "Ten Tidy Rooms", "description": "Solve ten different rooms.", "progress": {"event": "room-solved", "target": 10}},
+    {"id": "master-impressed", "title": "The Master Is Impressed", "description": "Finish the story: every room in the first three chapters."},
+    {"id": "round-and-round", "title": "Round and Round", "description": "Solve every room in the Round and round chapter."},
+    {"id": "backwards-twig", "title": "Backwards Twig", "description": "Solve every room in the Backwards Twig chapter."},
+    {"id": "every-room", "title": "Every Last Drop", "description": "Solve every room.", "progress": {"event": "room-solved", "target": 42}}
+  ]
 }
