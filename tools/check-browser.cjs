@@ -13,7 +13,7 @@ async function open(browser, { size = [1280, 720], prefs = quiet, progress, disp
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion: motion }), page = await ctx.newPage();
   page.on('pageerror', e => ok(false, 'page error: ' + e.message)); page.on('console', m => { if (m.type() === 'error') ok(false, 'console: ' + m.text()); });
   await page.goto(URL + 'favicon.svg'); await page.evaluate(s => { for (const k in s) if (s[k]) localStorage.setItem('broom-' + k, JSON.stringify(s[k])); }, { prefs, progress, display });
-  await page.goto(url); await page.evaluate(() => document.fonts.ready);
+  await page.goto(url); await page.evaluate(() => document.fonts.ready); if (url === URL) await page.waitForSelector('.btn');
   return page;
 }
 const lit = p => p.evaluate(() => { const e = document.querySelector('.scan-hi'); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; });
@@ -29,47 +29,58 @@ async function choose(p, start) {
 }
 const LABEL = { fetch: 'Fetch', pour: 'Pour', left: 'Left', right: 'Right', stop: 'Stop' };
 
+const FULL = Object.fromEntries(ROOMS.map(r => [r.id, SOLUTIONS[r.id].split(' ')]));
+const strip = p => p.evaluate(() => [...document.querySelectorAll('#strip b')].map(b => b.textContent).join(' '));
+// Run ends by itself, and then ignores presses for a moment.
+const ran = async p => { await p.waitForFunction(() => !document.querySelector('#choices').textContent.startsWith('Pause'), null, { timeout: 20000 }); await p.waitForTimeout(500); };
+
 const jobs = {
   async 'the highlight is always plain to see'(b) {
     for (const contrast of [false, true]) {
       const p = await open(b, { display: { contrast } });
-      const seen = async where => { await tap(p, 'Space'); ok(await p.evaluate(() => { const e = document.querySelector('.scan-hi'); return !!e && getComputedStyle(e).boxShadow.includes('rgb(255, 210, 63)'); }), 'the highlight shows on ' + where + (contrast ? ' in high contrast' : '')); };
-      await seen('a menu'); await click(p, 'Play'); await seen('the board'); await click(p, 'Edit'); await seen('a card'); await click(p, '1'); await seen('a word'); await click(p, 'Back'); await click(p, 'Test'); await seen('Step');
+      const seen = async where => { ok(await p.evaluate(() => { const e = document.querySelector('.scan-hi'); return !!e && getComputedStyle(e).boxShadow.includes('rgb(255, 210, 63)'); }), 'the highlight shows on ' + where + (contrast ? ' in high contrast' : '')); };
+      await tap(p, 'Space'); await seen('a menu'); await click(p, 'Play'); await seen('a gap'); await click(p, '2'); await seen('a word'); await click(p, 'Back'); await click(p, 'Step'); await seen('Step'); await click(p, 'Step'); await seen('the gap the spell stopped at'); await click(p, '2'); await click(p, 'Fetch'); await click(p, 'Stop'); await seen('Run'); await click(p, 'Run'); await seen('Pause');
       await p.context().close();
     }
   },
   async 'one switch solves room 1 after a flood'(b) {
     const p = await open(b, { prefs: { ...quiet, scan: { mode: 'auto', interval: 1000 } } });
     const wait = async start => { await p.waitForFunction(s => { const e = document.querySelector('.scan-hi'); return e && e.innerText.replace(/\s+/g, ' ').trim().startsWith(s); }, start, { timeout: 15000 }); await tap(p, 'Enter'); };
-    await wait('Play'); await wait('Test spell'); for (let i = 0; i < 5; i++) await wait('Step');
-    ok(/made Bristle spill/.test(await status(p)), 'the starting spell floods');
-    await wait('Undo Step'); ok(await next(p) === 2 && /Step/.test(await p.innerText('#choices')), 'undo takes back the spill'); await wait('Back to edit');
-    await wait('3 Fetch'); await wait('Stop'); await wait('Test spell'); for (let i = 0; i < 3; i++) await wait('Step');
-    ok(/It worked/.test(await status(p)), 'room 1 is won with one switch');
+    await wait('Play'); await wait('2 Gap'); await wait('Fetch'); await wait('Fetch'); ok(await lit(p) === 'Run', 'Run is lit when the gaps are full'); await wait('Run'); await ran(p);
+    ok(/made Bristle spill/.test(await status(p)), 'without Stop, the brooms flood'); ok(/Bristle|Twig/.test(await status(p)) && (await lit(p)) !== null, 'something is lit after a flood');
+    await wait('4 Fetch'); await wait('Stop'); await wait('Run'); await ran(p);
+    ok(/It worked/.test(await status(p)), 'room 1 is won with one switch'); ok(await lit(p) === 'Next room', 'Next room is lit');
   },
   async 'moving brooms ignore extra steps, and nothing happens by itself'(b) {
-    const p = await open(b, { motion: 'no-preference', prefs: { ...quiet, scan: { mode: 'auto', interval: 1000 } } });
-    await click(p, 'Play'); await click(p, 'Test spell'); await click(p, 'Step'); await click(p, 'Step'); await click(p, 'Step');
+    const p = await open(b, { motion: 'no-preference', progress: solved(3, FULL), prefs: { ...quiet, scan: { mode: 'auto', interval: 1000 } } });
+    await click(p, 'Continue'); for (let i = 0; i < 3; i++) await click(p, 'Step');
     ok(await next(p) === 2, 'extra steps while moving are dropped'); await p.waitForTimeout(900); ok(await next(p) === 2, 'and not remembered');
     await click(p, 'Step'); await click(p, 'Undo'); ok(await next(p) === 2, 'undo works while moving');
-    await p.waitForTimeout(800); await click(p, 'Step'); await click(p, 'Pause'); ok(await title(p) === 'Paused', 'pause works while moving'); await click(p, 'Resume'); ok(await next(p) === 3, 'resume keeps the test');
-    // Let the scan reach Step, then hold the switch down: only the release counts, once.
+    await click(p, 'Step'); await click(p, 'Menu'); ok(await title(p) === 'Room 4 menu', 'the menu opens while moving'); await click(p, 'Back to'); ok(await next(p) === 3, 'coming back keeps the test');
+    // Hold the switch down on something: only the release counts, once.
     await p.waitForFunction(() => { const e = document.querySelector('.scan-hi'); return e && e.innerText.includes('Undo'); }); const before = await next(p);
     await p.keyboard.down('Enter'); for (let i = 0; i < 20; i++) { await p.keyboard.down('Enter'); await p.waitForTimeout(40); } ok(await next(p) === before, 'holding Enter does nothing');
     await p.evaluate(() => window.dispatchEvent(new Event('blur'))); await p.keyboard.up('Enter'); ok(await next(p) === before, 'a press is forgotten when the window loses focus');
     await p.waitForTimeout(12000); ok(await next(p) === before, 'left alone, only the highlight moves');
   },
+  async 'moving and still brooms: Run can be paused, and a late press is safe'(b) {
+    const p = await open(b, { motion: 'no-preference', progress: solved(3, FULL) }); await click(p, 'Continue'); ok(await lit(p) === 'Run', 'a full spell opens on Run');
+    await tap(p, 'Enter'); ok(await lit(p) === 'Pause', 'Pause is lit during a run'); await p.waitForTimeout(1700); await tap(p, 'Enter'); const at = await next(p); ok(at === 3, 'paused after two words, got ' + at);
+    await p.waitForTimeout(1500); ok(await next(p) === at, 'and stays paused'); await click(p, 'Run'); await click(p, 'Pause'); await click(p, 'Run'); await p.waitForTimeout(1500); ok(await next(p) === at + 2, 'starting again does not run twice as fast');
+    await p.waitForFunction(() => document.querySelector('#choices').textContent.startsWith('Next')); await tap(p, 'Enter'); ok((await title(p)).startsWith('Room 4'), 'a press meant for Pause does not leave the room');
+    await p.waitForTimeout(500); await tap(p, 'Enter'); ok((await title(p)).startsWith('Room 5'), 'the next press does');
+    await click(p, 'Menu'); await click(p, 'Back to'); await click(p, 'Run'); await p.waitForTimeout(500); await p.reload(); ok(await p.waitForSelector('.btn') && (await p.innerText('#choices')).includes('Continue: room 5'), 'leaving in the middle of a run is safe');
+  },
   async 'failed tests, saves and going back'(b) {
-    const p = await open(b, { progress: solved(4, { 'opposite-ends': ['fetch', 'right', 'stop', 'stop', 'stop', 'stop'] }) });
-    await click(p, 'Continue: room 5'); await click(p, 'Test'); for (let i = 0; i < 3; i++) await click(p, 'Step');
-    ok(/Word 3, Stop, came too soon. Bristle's tub has 0 of 1. Twig's tub has 0 of 1./.test(await status(p)), 'stopping early says what is missing');
-    await click(p, 'Back to edit'); ok(await lit(p) === '3 Stop', 'the word that ended the test is lit');
-    await click(p, '3 Stop'); await click(p, 'Pour'); await p.reload(); await click(p, 'Continue: room 5');
-    ok(/3\s*Pour/.test(await p.innerText('#strip')), 'the spell is kept after closing the page');
-    await click(p, 'Test'); await click(p, 'Step'); await click(p, 'Reset'); ok(await next(p) === 1 && /3\s*Pour/.test(await p.innerText('#strip')), 'reset keeps the spell');
-    await click(p, 'Pause'); await click(p, 'Choose a room'); ok(await p.locator('.btn[disabled]').count() === 3, 'rooms past the next one are locked');
-    await click(p, '1.'); await click(p, 'Goal'); await click(p, 'Give me'); await click(p, 'Second'); ok(/Change word 3 to Stop/.test(await status(p)), 'the second hint names a slot');
-    ok((await saved(p)).done.length === 4, 'replaying keeps the record');
+    const p = await open(b, { progress: solved(1, { 'opposite-ends': ['fetch', 'right', 'stop', 'left', 'pour', 'stop'], 'old-room': ['pour'], 'staggered': ['pour', 'left', null, null, 'pour', 'stop'] }) });
+    await click(p, 'Continue: room 2'); await click(p, 'Run'); await ran(p);
+    ok(/Word 3, Stop, came too soon. Bristle's tub has 0 of 1. Twig's tub has 0 of 1./.test(await status(p)), 'stopping early says what is missing'); ok(await lit(p) === '3 Stop', 'the word that ended the test is lit');
+    await click(p, '3 Stop'); await click(p, 'Pour'); ok(await next(p) === 3 && await lit(p) === 'Run', 'the test goes back to just before the changed word'); await p.reload(); await p.waitForSelector('.btn'); await click(p, 'Continue: room 2');
+    ok(await strip(p) === 'Fetch Right Pour Left Pour Stop', 'the spell is kept after closing the page');
+    await click(p, 'Menu'); await click(p, 'Hint'); ok(/^Hint 1/.test(await status(p)), 'a hint shows'); await click(p, 'Menu'); await click(p, 'Second hint'); ok(/^Hint 2: Word 2 is Right/.test(await status(p)), 'the second hint names a word');
+    await click(p, 'Menu'); await click(p, 'Settings'); await click(p, 'Back'); await click(p, 'Choose a room'); ok(await p.locator('.btn[disabled]').count() === 8, 'two rooms past the first unsolved one are open');
+    await click(p, 'Back'); await click(p, 'Back to'); ok(await strip(p) === 'Fetch Right Pour Left Pour Stop', 'the menu leads back to the room'); await click(p, 'Menu'); await click(p, 'Choose a room');
+    await click(p, '3.'); ok(await strip(p) === 'Gap Right Gap Gap Pour Stop', 'a saved spell that breaks a seal is ignored'); await click(p, 'Run'); ok(/Word 1 is still a gap/.test(await status(p)), 'Run stops at a gap'); ok((await saved(p)).done.length === 1, 'nothing is marked solved by looking');
   },
   async 'inside a hub'(b) {
     const p = await open(b, { url: URL + 'tools/hub-fixture.html', prefs: null }), f = p.frame({ url: /index\.html/ }); await p.waitForTimeout(400);
@@ -80,56 +91,50 @@ const jobs = {
   },
   async 'automated accessibility rules'(b) {
     for (const contrast of [false, true]) {
-      const p = await open(b, { progress: solved(8), display: { contrast } }); await p.addScriptTag({ path: axe });
+      const p = await open(b, { progress: solved(8, FULL), display: { contrast } }); await p.addScriptTag({ path: axe });
       const check = async where => { const v = await p.evaluate(async () => (await axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map(v => v.id + ': ' + v.nodes[0].html.slice(0, 120))); for (const m of v) ok(false, 'axe ' + where + (contrast ? ' (contrast)' : '') + ': ' + m); };
-      await check('title'); await click(p, 'Continue'); await check('board'); await click(p, 'Edit'); await check('edit'); await click(p, '2'); await check('picker'); await click(p, 'Fetch'); await click(p, 'Test'); await click(p, 'Step'); await check('test'); await click(p, 'Pause'); await click(p, 'Choose'); await check('rooms');
+await check('title'); await click(p, 'Continue'); await check('room'); await click(p, 'Step'); await check('step'); await click(p, '2'); await check('picker'); await click(p, 'Back'); await click(p, 'Menu'); await check('menu'); await click(p, 'Choose'); await check('rooms'); await click(p, 'Back'); await click(p, 'Settings'); await check('settings');
     }
   },
 };
-// The rooms in three parts, to run side by side.
-for (const [first, end] of [[0, 4], [4, 6], [6, 8]]) jobs[`two switches solve rooms ${first + 1} to ${end}`] = async b => {
+// The rooms in four parts, to run side by side. Every word is chosen by scanning, then Run plays them.
+for (const [first, end] of [[0, 4], [4, 7], [7, 10], [10, 12]]) jobs[`two switches solve rooms ${first + 1} to ${end}`] = async b => {
   const p = await open(b, { progress: first ? solved(first) : undefined });
   await choose(p, first ? 'Continue' : 'Play');
   for (let i = first; i < end; i++) {
-    const room = ROOMS[i];
-    const start = p.presses, want = SOLUTIONS[room.id].split(' '); let have = R.blankSpell(room), edits = 0;
-    ok((await title(p)).startsWith('Room ' + (i + 1)), 'room ' + (i + 1) + ' opens');
-    await choose(p, 'Edit spell');
-    for (let s = 0; s < want.length; s++) if (have[s] !== want[s]) {
-      await choose(p, String(s + 1) + ' '); await choose(p, LABEL[want[s]]); edits++;
-      const at = await lit(p); ok(at === (s + 1) + ' ' + LABEL[want[s]], 'focus comes back to the edited card, got ' + at);
-    }
-    const editing = p.presses - start;
-    await choose(p, 'Test spell');
-    for (let s = 0; s < want.length; s++) await choose(p, 'Step');
+    const room = ROOMS[i], start = p.presses, want = FULL[room.id], gaps = R.gaps(room);
+    ok((await title(p)).startsWith('Room ' + (i + 1)), 'room ' + (i + 1) + ' opens'); ok(await lit(p) === (gaps[0] + 1) + ' Gap', 'the first gap is lit'); await tap(p, 'Enter');
+    for (const g of gaps) { ok(await p.textContent('.editing .no') === String(g + 1), 'word ' + (g + 1) + ' opens by itself'); await choose(p, LABEL[want[g]]); }
+    ok(await lit(p) === 'Run', 'Run is lit'); await tap(p, 'Enter'); const presses = p.presses - start; await ran(p);
     ok(/It worked/.test(await status(p)), 'room ' + (i + 1) + ' is won'); ok((await saved(p)).done.includes(room.id), 'room ' + (i + 1) + ' is saved');
-    console.log(`  room ${i + 1}: ${edits} edits, ${editing} presses to edit, ${p.presses - start} in all`);
-    await choose(p, i === ROOMS.length - 1 ? 'Finish' : 'Next room');
+    console.log(`  room ${i + 1}: ${gaps.length} gaps, ${presses} presses to fill and run`);
+    ok(/Next room|Finish/.test(await lit(p)), 'the way on is lit'); await tap(p, 'Enter');
   }
   if (end === ROOMS.length) ok(await title(p) === 'The master is impressed', 'the ending shows');
 };
 // Each size is a job of its own, so the sizes can be checked side by side.
 for (const size of [[1920, 1080], [1280, 720], [1024, 768], [1024, 600], [768, 1024], [844, 390], [390, 844], [390, 664], [360, 640]]) jobs['every screen fits at ' + size.join('x')] = async b => {
-  const S = { 'master-back': SOLUTIONS['master-back'].split(' '), 'one-bucket': ['fetch', 'pour', 'fetch'] };
   for (const text of [false, true]) for (const contrast of [false, true]) {
     if (contrast && size[0] !== 1280) continue;
     const tag = size.join('x') + (text ? ' large' : '') + (contrast ? ' contrast' : '');
-    const p = await open(b, { size, progress: solved(8, { ...S }), display: { text, contrast } });
+    const p = await open(b, { size, progress: solved(12, { ...FULL, 'topped-up': ['pour', 'fetch', 'pour', 'fetch'] }), display: { text, contrast } });
     const check = async where => {
       const bad = await p.evaluate(() => {
         const out = [], de = document.documentElement, mayScroll = de.classList.contains('large-text') && innerWidth < 760 && innerHeight <= 760; if (!mayScroll && de.scrollHeight > innerHeight + 1) out.push('scrolls by ' + (de.scrollHeight - innerHeight)); if (de.scrollWidth > innerWidth + 1) out.push('too wide');
         for (const e of document.querySelectorAll('.btn, .card, #status, #goal, h1, .result, .who')) { const r = e.getBoundingClientRect(); if (!r.width) continue; if ((!mayScroll && r.bottom > innerHeight + 1) || r.right > innerWidth + 1 || (!mayScroll && r.top < -1)) out.push('off screen: ' + e.textContent); if (e.scrollWidth > e.clientWidth + 1) out.push('clipped: ' + e.textContent); }
         for (const e of document.querySelectorAll('.card')) { const w = e.querySelector('b').getBoundingClientRect(), n = e.querySelector('.no').getBoundingClientRect(), c = e.getBoundingClientRect(); if (w.right > c.right || w.left < c.left || (n.right > w.left && n.bottom > w.top && n.top < w.bottom)) out.push('card words collide: ' + e.textContent); }
         for (const e of document.querySelectorAll('.lane .view')) if (e.offsetParent && e.clientHeight < (innerHeight < 400 || de.classList.contains('large-text') ? 70 : 88)) out.push('picture only ' + e.clientHeight + ' high');
+        for (const c of document.querySelectorAll('.lane canvas')) { const v = c.parentNode; if (v.offsetParent && c.height / c.width * v.clientWidth > v.clientHeight * 1.02) { /* the top of the wall may be cropped */ } else if (v.offsetParent && v.clientHeight * c.width / c.height > v.clientWidth * 1.02) out.push('the sides of a room are cropped'); }
         const ids = ['head', 'lanes', 'say', 'strip', 'body', 'choices'].map(i => document.getElementById(i).getBoundingClientRect()).filter(r => r.height); for (let i = 1; i < ids.length; i++) if (ids[i - 1].bottom > ids[i].top + 1) out.push('overlap');
         return [...new Set(out)];
       });
       for (const m of bad) ok(false, tag + ', ' + where + ': ' + m);
     };
-    await check('title'); await click(p, 'Continue'); await check('board'); await click(p, 'Goal'); await check('goal'); await click(p, 'Give me'); await check('hint 1'); await click(p, 'Second'); await check('hint 2'); await click(p, 'Back');
-    await click(p, 'Edit'); await check('edit'); await click(p, '5'); await check('picker'); await click(p, 'Back'); await click(p, 'Test'); await check('test'); for (let i = 0; i < 9; i++) { await click(p, 'Step'); await check('step ' + (i + 1)); }
-    await click(p, 'Finish'); await check('ending'); await click(p, 'Choose a room'); await check('rooms'); await click(p, '1.'); await click(p, 'Test'); for (let i = 0; i < 5; i++) await click(p, 'Step'); await check('flood'); await click(p, 'Back to edit'); await check('after a flood');
-    await click(p, 'Back'); await click(p, 'Pause'); await check('pause'); await click(p, 'Settings'); await check('settings'); await click(p, 'Back'); await click(p, 'Main menu'); await click(p, 'How'); for (let i = 0; i < 4; i++) { await check('how ' + i); await click(p, 'Next page'); } await click(p, 'Back'); await click(p, 'Credits'); await check('credits');
+    await check('title'); await click(p, 'Continue'); await check('room 12'); await click(p, 'Menu'); await check('menu'); await click(p, 'Hint'); await check('hint 1'); await click(p, 'Menu'); await click(p, 'Second'); await check('hint 2');
+    await click(p, '4'); await check('picker'); await click(p, 'Back'); for (let i = 0; i < 10; i++) { await click(p, 'Step'); await check('step ' + (i + 1)); }
+    await click(p, 'Finish'); await check('ending');
+    for (const [i, r] of ROOMS.entries()) { await click(p, 'Choose a room'); if (!i) await check('rooms'); await click(p, (i + 1) + '.'); await check('room ' + (i + 1)); if (!i) { for (let k = 0; k < 5; k++) await click(p, 'Step'); await check('flood'); } await click(p, 'Menu'); }
+    await click(p, 'Settings'); await check('settings'); await click(p, 'Back'); await click(p, 'Main menu'); await click(p, 'How'); for (let i = 0; i < 4; i++) { await check('how ' + i); await click(p, 'Next page'); } await click(p, 'Back'); await click(p, 'Credits'); await check('credits');
     await p.context().close();
   }
 };

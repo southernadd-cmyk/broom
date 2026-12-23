@@ -12,8 +12,8 @@ test('each hub player has their own progress, and a bad launch saves nothing', (
   const data = new Map(), storage = { getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
   const win = p => ({ location: { origin: 'https://x' }, parent: { location: { origin: 'https://x', pathname: p } } }), open = (id, p = '/switch/') => createStore(profileFrom(id === null ? '' : '?hubProfile=' + id, win(p)), storage);
   const a = open('a'.repeat(32)), b = open('b'.repeat(32)), alone = open(null);
-  a.write('progress', { done: ['one-bucket'] }); alone.write('progress', { done: [] });
-  assert.equal(b.read('progress'), null); assert.deepEqual(a.read('progress'), { done: ['one-bucket'] }); assert.deepEqual(alone.read('progress'), { done: [] });
+  a.write('progress', { done: ['topped-up'] }); alone.write('progress', { done: [] });
+  assert.equal(b.read('progress'), null); assert.deepEqual(a.read('progress'), { done: ['topped-up'] }); assert.deepEqual(alone.read('progress'), { done: [] });
   assert.ok(data.has('switch-hub-save-v1:' + 'a'.repeat(32) + ':broom:progress'));
   for (const bad of [open('nonsense'), open('a'.repeat(32), '/elsewhere/')]) { assert.equal(bad.write('progress', {}), false); assert.equal(bad.read('progress'), null); }
 });

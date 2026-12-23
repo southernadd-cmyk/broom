@@ -78,10 +78,12 @@
 
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-  // A test of one spell, with every step kept so that any of them can be undone.
+  // A test of one spell, with every step kept so that any of them can be undone. A gap in the spell
+  // (null) cannot be said, so the test waits there.
   function newTest(room, spell) { return { room, spell: spell.slice(), state: newState(room), last: null, past: [] }; }
+  const atGap = t => !t.state.outcome && t.spell[t.state.pointer] === null;
   function stepTest(t) {
-    if (t.state.outcome) return false;
+    if (t.state.outcome || atGap(t)) return false;
     const r = step(t.room, t.spell, t.state), at = t.state.pointer;
     const repeated = !r.state.outcome && (same(r.state, t.state) || t.past.some(p => same(p.state, r.state)));
     t.past.push({ state: t.state, last: t.last });
@@ -92,9 +94,17 @@
     const p = t.past.pop(); if (!p) return false;
     t.state = p.state; t.last = p.last; return true;
   }
+  // Change one word. The test goes back to just before that word was first said, and past any ending,
+  // so everything already worked out before it is kept.
+  function changeWord(t, slot, word) {
+    if (t.state.outcome) undoTest(t);
+    while (t.past.length > slot) undoTest(t);
+    t.spell[slot] = word;
+  }
 
-  function blankSpell(room) { return room.starter ? room.starter.slice() : Array(room.slots).fill('stop'); }
-  const validSpell = (room, s) => Array.isArray(s) && s.length === room.slots && s.every(w => WORDS.includes(w));
+  // room.spell holds the sealed words, with null for each gap the player fills.
+  const gaps = room => room.spell.map((w, i) => w === null ? i : -1).filter(i => i >= 0);
+  const validSpell = (room, s) => Array.isArray(s) && s.length === room.spell.length && s.every((w, i) => room.spell[i] === null ? w === null || WORDS.includes(w) : w === room.spell[i]);
 
-  return { WORDS, parseLane, newState, step, shortfall, newTest, stepTest, undoTest, blankSpell, validSpell };
+  return { WORDS, parseLane, newState, step, shortfall, newTest, stepTest, undoTest, changeWord, atGap, gaps, validSpell };
 });

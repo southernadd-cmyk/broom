@@ -22,7 +22,9 @@
   const saved = store.read('progress') || {};
   const progress = { version: 1, done: ROOMS.map(r => r.id).filter(id => Array.isArray(saved.done) && saved.done.includes(id)), current: null, spells: {} };
   for (const r of ROOMS) if (saved.spells && R.validSpell(r, saved.spells[r.id])) progress.spells[r.id] = saved.spells[r.id];
-  const isDone = i => progress.done.includes(ROOMS[i].id), isOpen = i => i === 0 || isDone(i) || isDone(i - 1);
+  const isDone = i => progress.done.includes(ROOMS[i].id);
+  // Two rooms past the first unsolved one are open too, so nobody gets stuck or held back.
+  const isOpen = i => { const n = ROOMS.findIndex((_, k) => !isDone(k)); return n < 0 || i <= n + 2 || isDone(i); };
   { const i = ROOMS.findIndex(r => r.id === saved.current); if (i >= 0 && isOpen(i)) progress.current = saved.current; }
   const saveProgress = () => store.write('progress', progress);
 
@@ -36,7 +38,7 @@
     const root = document.documentElement;
     root.classList.toggle('hc', highContrast()); root.classList.toggle('large-text', largeText());
     const c = HIGHLIGHTS[hub.display.highlight]; if (c) root.style.setProperty('--highlight', c); else root.style.removeProperty('--highlight');
-    paint();
+    if (current) paint();
   }
 
   // ── Speech, sound, the hub and the scanner ────────────────
@@ -65,21 +67,24 @@
   }
 
   // ── Showing a screen ──────────────────────────────────────
-  // show({title, goal, paragraphs, choices: [{id, label, speak, icon, disabled, act}], cards: act(slot), room, wide, name, keepId, say, redraw})
+  // show({title, goal, paragraphs, choices: [{id, label, speak, icon, disabled, act}], cards: act(slot), room, won, wide, name, keepId, say, redraw})
+  let current = null;
   function show(spec) {
+    current = spec;
     const cls = document.body.classList;
-    cls.toggle('room', !!spec.room); cls.toggle('page', !spec.room); cls.toggle('wide', !!spec.wide); cls.toggle('title', !!spec.isTitle);
+    cls.toggle('room', !!spec.room); cls.toggle('won', !!spec.won); cls.toggle('page', !spec.room); cls.toggle('wide', !!spec.wide); cls.toggle('title', !!spec.isTitle);
     $('screen-title').textContent = spec.title; document.title = spec.isTitle ? 'Broom, Stop!' : spec.title + ' · Broom, Stop!';
     $('goal').textContent = spec.goal || '';
     $('body').replaceChildren(...(spec.paragraphs || []).map(t => typeof t === 'string' ? el('p', t) : el('p', t.note, 'note'))); $('body').hidden = !(spec.paragraphs || []).length;
     const items = spec.room ? drawStrip(spec) : [];
     const buttons = spec.choices.map(c => {
       const b = el('button', undefined, 'btn'); b.type = 'button'; b.disabled = !!c.disabled;
+      if (c.main) b.classList.add('main');
       if (c.icon) { const im = el('img'); im.alt = ''; im.src = Scene.icon(c.icon); b.append(im); }
       b.append(el('span', c.label));
       return item(b, c);
     });
-    $('choices').replaceChildren(...buttons.map(i => i.el)); $('choices').className = buttons.length > 4 ? 'six' : '';
+    $('choices').replaceChildren(...buttons.map(i => i.el)); $('choices').className = spec.picker ? 'words' : '';
     items.push(...buttons);
     paint();
     if (spec.redraw) scanner.update(items, { focusId: spec.keepId ?? null, say: spec.say ?? null });
@@ -88,24 +93,28 @@
       scanner.open(items, { keepId: spec.keepId ?? null, say: spec.say ?? null });
     }
   }
+  let calm = 0;
   function item(b, c) {
-    const act = () => { scanner.stop(); scanner.release(); c.act(); };
+    const act = () => {
+      // Just after a run ends, a press meant for Pause must not choose something new.
+      if (performance.now() < calm) { scanner.update(scanner.state.items); return; }
+      scanner.stop(); scanner.release(); c.act();
+    };
     b.addEventListener('click', act);
     return { id: c.id, label: c.label, speak: c.speak, disabled: c.disabled, el: b, activate: act };
   }
 
   // ── The room being played ─────────────────────────────────
-  let play = null;   // {i, room, spell, mode, test, editing, anim, face}
+  let play = null;   // {i, room, test, picking, running, anim}
   function drawStrip(spec) {
-    const s = $('strip'), n = play.spell.length, items = [];
-    s.style.setProperty('--n', n); s.style.setProperty('--narrow', n <= 4 ? n : n === 5 || n === 6 || n === 9 ? 3 : 4); s.className = n < 7 ? 'short' : '';
-    s.replaceChildren(...play.spell.map((w, i) => {
-      const li = el('li'), card = el(spec.cards ? 'button' : 'div', undefined, 'card'), im = el('img'); im.alt = ''; im.src = Scene.icon(w);
-      card.append(el('span', i + 1, 'no'), im, el('b', W.LABEL[w])); li.append(card);
-      const ended = play.test && play.test.state.outcome;
-      if (play.test && play.test.state.pointer === i) { li.className = 'next'; li.prepend(el('span', ended ? 'Ended here' : 'Next', 'tab')); }
-      if (play.editing === i) { li.className = 'editing'; li.prepend(el('span', 'Changing', 'tab')); }
-      if (spec.cards) { card.type = 'button'; items.push(item(card, { id: 'slot' + i, label: 'Slot ' + (i + 1) + ': ' + W.LABEL[w], act: () => spec.cards(i) })); }
+    const s = $('strip'), t = play.test, n = t.spell.length, items = [], narrow = n > 5 ? Math.ceil(n / 2) : n;
+    s.style.setProperty('--n', n); s.style.setProperty('--narrow', narrow); s.className = n < 8 ? 'short' : n > 8 ? 'long' : '';
+    s.replaceChildren(...t.spell.map((w, i) => {
+      const gap = play.room.spell[i] === null, active = gap && spec.cards, li = el('li', undefined, gap ? 'gap' : 'sealed'), card = el(active ? 'button' : 'div', undefined, 'card'), im = el('img'); im.alt = ''; im.src = Scene.icon(w || 'gap');
+      card.append(el('span', i + 1, 'no'), im, el('b', w ? W.LABEL[w] : 'Gap')); if (!gap) card.append(el('span', 'Sealed', 'sr-only')); li.append(card);
+      if (play.picking === i) { li.classList.add('editing'); li.prepend(el('span', 'Choose', 'tab')); }
+      else if (t.state.pointer === i && play.picking === null) { li.classList.add('next'); li.prepend(el('span', t.state.outcome ? 'Ended here' : 'Next', 'tab')); }
+      if (active) { card.type = 'button'; items.push(item(card, { id: 'slot' + i, label: 'Word ' + (i + 1) + ': ' + (w ? W.LABEL[w] : 'gap'), act: () => spec.cards(i) })); }
       return li;
     }));
     return items;
@@ -117,21 +126,20 @@
       who.append(el('b', W.name(play.room, i)), el('span')); view.append(c); f.append(who, view, el('p', undefined, 'result')); return f;
     }));
   }
-  const shownState = () => play.test ? play.test.state : R.newState(play.room);
   function paint(time = performance.now() / 1000) {
-    if (document.body.classList.contains('title')) { Scene.drawTitle($('picture'), moving() ? time : 0, allDone() ? 'wizard' : 'apprentice', allDone() ? 'pleased' : 'shocked'); return; }
-    if (!play || !document.body.classList.contains('room')) { if (!document.body.classList.contains('wide')) Scene.drawTitle($('picture'), 0, pageFace[0], pageFace[1]); return; }
-    const state = shownState(), a = play.anim, t = a ? Math.min(1, (performance.now() - a.at) / a.ms) : 1;
+    if (document.body.classList.contains('title')) { Scene.drawTitle($('picture'), moving() ? time : 0, allDone()); return; }
+    if (!play || !document.body.classList.contains('room')) { if (!document.body.classList.contains('wide')) Scene.drawTitle($('picture'), moving() ? time : 0, pageDry); return; }
+    const state = play.test.state, a = play.anim, t = a ? Math.min(1, (performance.now() - a.at) / a.ms) : 1;
     [...$('lanes').children].forEach((f, i) => {
       const c = f.querySelector('canvas'), box = c.parentNode;
-      Scene.drawLane(c, { aspect: box.clientWidth / (box.clientHeight || 1), room: play.room, lane: i, before: a ? a.before : state, after: state, event: play.test && play.test.last ? play.test.last.events[i] : null, outcome: state.outcome, t, time: moving() ? time : 0, contrast: highContrast() });
+      Scene.drawLane(c, { aspect: box.clientWidth / (box.clientHeight || 1), height: box.clientHeight * (window.devicePixelRatio || 1), room: play.room, lane: i, before: a ? a.before : state, after: state, event: play.test.last ? play.test.last.events[i] : null, outcome: state.outcome, t, time: moving() ? time : 0, contrast: highContrast() });
     });
   }
-  let pageFace = ['apprentice', 'worried'];
+  let pageDry = false;
   function drawWords(say) {
-    const state = shownState(), results = play.test ? W.results(play.test) : [];
+    const state = play.test.state, results = W.results(play.test);
     [...$('lanes').children].forEach((f, i) => {
-      f.querySelector('.who span').textContent = 'Bucket: ' + (state.brooms[i].full ? 'full' : 'empty');
+      f.querySelector('.who span').textContent = 'Bucket: ' + (state.brooms[i].full ? 'full' : 'empty') + ' · ' + W.tubs(play.room, i, state);
       f.querySelector('.result').textContent = results[i] || '';
       f.querySelector('canvas').setAttribute('aria-label', W.lane(play.room, i, state));
       f.classList.toggle('spilled', state.outcome === 'spill' && play.test.last.events[i].type === 'spill');
@@ -144,87 +152,94 @@
     requestAnimationFrame(frame);
     if (play && play.anim && now - play.anim.at >= play.anim.ms) { play.anim = null; paint(); return; }
     if (!moving() || document.hidden) return;
-    if ((play && play.anim) || now - lastDraw > 120) { lastDraw = now; paint(); }
+    if ((play && play.anim) || now - lastDraw > 80) { lastDraw = now; paint(); }
   }
 
   const roomTitle = i => 'Room ' + (i + 1) + ': ' + ROOMS[i].name;
+  const unfilled = () => play.test.spell.indexOf(null);
   function enter(i) {
     const room = ROOMS[i];
-    play = { i, room, spell: (progress.spells[room.id] || R.blankSpell(room)).slice(), mode: 'board', test: null, editing: null, anim: null };
-    progress.current = room.id; saveProgress(); buildLanes(); showBoard(null, true);
-  }
-  // Every room screen has the same title, goal, lanes and strip. Only the words and buttons change.
-  function roomScreen(spec, line) { drawWords(line); show({ title: roomTitle(play.i), goal: play.room.goal, room: true, ...spec }); }
-
-  function showBoard(keepId = null, arriving = false) {
-    Object.assign(play, { mode: 'board', test: null, editing: null, anim: null });
-    roomScreen({ keepId, say: arriving ? roomTitle(play.i) + '. ' + play.room.goal + ' ' + play.room.story : null, choices: [
-      { id: 'edit', label: 'Edit spell', act: () => showEdit() }, { id: 'test', label: 'Test spell', act: startTest },
-      { id: 'hint', label: 'Goal and hint', act: () => showHint(0) }, { id: 'pause', label: 'Pause', act: () => showPause(() => showBoard('pause')) },
-    ] }, { who: 'apprentice', mood: 'worried', text: play.room.story });
-  }
-  function showEdit(keepId = null, say = null, line = null) {
-    Object.assign(play, { mode: 'edit', test: null, editing: null, anim: null });
-    roomScreen({ keepId, say: say ?? (keepId ? null : 'Choose a word to change.'), cards: showPicker, choices: [
-      { id: 'test', label: 'Test spell', act: startTest }, { id: 'back', label: 'Back', act: () => showBoard('edit') },
-    ] }, line || { who: 'apprentice', mood: 'worried', text: 'Choose a card to change its word. Both brooms obey every word.' });
-  }
-  function showPicker(slot) {
-    Object.assign(play, { mode: 'pick', editing: slot });
-    const now = 'Slot ' + (slot + 1) + ' is ' + W.LABEL[play.spell[slot]] + '.';
-    roomScreen({ say: now + ' Choose a word.', choices: [
-      ...['fetch', 'pour', 'left', 'right', 'stop'].map(w => ({ id: w, label: W.LABEL[w], icon: w, act: () => {
-        play.spell[slot] = w; progress.spells[play.room.id] = play.spell.slice(); saveProgress(); showEdit('slot' + slot);
-      } })),
-      { id: 'back', label: 'Back', act: () => showEdit('slot' + slot) },
-    ] }, { who: 'apprentice', mood: 'worried', text: now + ' What should it say?' });
-  }
-  function showHint(level) {
-    const text = level ? play.room.hints[level - 1] : play.room.goal;
-    const whole = () => play.room.goal + ' ' + play.room.lanes.map((_, i) => W.lane(play.room, i, shownState())).join(' ') + ' ' + W.spell(play.spell);
-    play.mode = 'hint';
-    roomScreen({ say: level ? 'Hint ' + level + '. ' + text : 'Goal. ' + text, choices: [
-      ...(level < 2 ? [{ id: 'more', label: level ? 'Second hint' : 'Give me a hint', act: () => showHint(level + 1) }] : [{ id: 'more', label: 'First hint', act: () => showHint(1) }]),
-      { id: 'read', label: 'Read the room and spell', act: () => speakHeld(whole()) }, { id: 'back', label: 'Back', act: () => showBoard('hint') },
-    ] }, { who: 'apprentice', mood: level ? 'happy' : 'worried', text: level ? 'Hint ' + level + ': ' + text : play.room.story });
+    play = { i, room, test: R.newTest(room, progress.spells[room.id] || room.spell), picking: null, running: false, anim: null };
+    progress.current = room.id; saveProgress(); buildLanes();
+    // The first gap is lit at once (or Run, when there are none), so the first press already does something.
+    const g = unfilled(); showRoom({ keepId: g < 0 ? 'run' : 'slot' + g, say: roomTitle(i) + '. ' + room.goal + ' ' + room.story + (g < 0 ? ' Run.' : ' Word ' + (g + 1) + ', gap.') });
   }
 
-  // ── Testing the spell ─────────────────────────────────────
-  function startTest() { Object.assign(play, { mode: 'test', test: R.newTest(play.room, play.spell), editing: null, anim: null }); showTest({ first: true }); }
-  const nextWord = () => W.LABEL[play.spell[play.test.state.pointer]];
-  function showTest({ first = false, keepId = null, say = null, redraw = false } = {}) {
-    const t = play.test, line = W.outcome(t), end = t.state.outcome, last = play.i === ROOMS.length - 1;
-    const pause = { id: 'pause', label: 'Pause', act: () => { play.anim = null; showPause(() => showTest({ keepId: 'pause' })); } };
-    const undo = { id: 'undo', label: 'Undo Step', act: undoStep }, reset = { id: 'reset', label: 'Reset test', act: () => { startTest(); } }, back = { id: 'edit', label: 'Back to edit', act: backToEdit };
-    const choices = end === 'win' ? [last ? { id: 'next', label: 'Finish', act: showFinale } : { id: 'next', label: 'Next room', act: () => enter(play.i + 1) }, { id: 'replay', label: 'Replay', act: () => showBoard() }, { id: 'exit', label: exitLabel(), act: exitGame }]
-      : end ? [undo, reset, back, pause]
-        : [{ id: 'step', label: 'Step: ' + nextWord(), icon: play.spell[t.state.pointer], act: doStep }, undo, reset, back, pause];
-    roomScreen({ choices, keepId, redraw, say: say ?? (first ? line.text + ' The first word is ' + nextWord() + '.' : null) }, line);
+  // The one screen a room is played on. The gaps come first, then Run, Step, Undo and Menu.
+  function showRoom({ keepId = null, say = null, redraw = false, line = W.outcome(play.test) } = {}) {
+    const t = play.test, end = t.state.outcome, next = t.spell[t.state.pointer]; play.picking = null; play.running = false;
+    const undo = { id: 'undo', label: 'Undo', act: undoStep }, menu = { id: 'menu', label: 'Menu', act: () => { play.anim = null; showMenu(); } };
+    const choices = end === 'win' ? [play.i === ROOMS.length - 1 ? { id: 'next', main: true, label: 'Finish', act: showFinale } : { id: 'next', main: true, label: 'Next room', act: () => enter(play.i + 1) }, { id: 'again', label: 'Play again', act: replay }, menu]
+      : [{ id: 'run', main: true, label: end ? 'Run again' : 'Run', act: run }, ...(end ? [] : [{ id: 'step', label: 'Step' + (next ? ': ' + W.LABEL[next] : ''), act: oneStep }]), undo, menu];
+    drawWords(line);
+    show({ title: roomTitle(play.i), goal: play.room.goal, room: true, won: end === 'win', choices, cards: end === 'win' ? null : pick, keepId, say, redraw });
   }
-  function doStep() {
-    const t = play.test;
-    // While the brooms are moving, a Step does nothing and is not remembered for later.
-    if (play.anim) { showTest({ redraw: true, keepId: 'step' }); return; }
-    const before = t.state;
-    if (!R.stepTest(t)) return;
-    if (moving()) play.anim = { before, at: performance.now(), ms: 700 };
+  function replay() { play.test = R.newTest(play.room, play.test.spell); play.anim = null; showRoom({ say: 'Ready to play again.' }); }
+
+  // Choosing a word. While there are still gaps, the next one opens by itself; then Run is ready.
+  function pick(slot, said = '') {
+    play.picking = slot; play.anim = null;
+    const now = play.test.spell[slot], ask = 'Word ' + (slot + 1) + (now ? ' is ' + W.LABEL[now] + '. Change it?' : '. What should it say?');
+    drawWords({ who: 'apprentice', mood: 'worried', text: ask });
+    show({ title: roomTitle(play.i), goal: play.room.goal, room: true, picker: true, keepId: R.WORDS[0], say: said + ask + ' ' + W.LABEL[R.WORDS[0]] + '.', choices: [
+      ...R.WORDS.map(w => ({ id: w, label: W.LABEL[w], icon: w, act: () => write(slot, w) })), { id: 'back', label: 'Back', act: () => showRoom({ keepId: 'slot' + slot }) },
+    ] });
+  }
+  function write(slot, word) {
+    R.changeWord(play.test, slot, word); progress.spells[play.room.id] = play.test.spell.slice(); saveProgress();
+    const said = 'Word ' + (slot + 1) + ', ' + W.LABEL[word] + '. ', rest = play.test.spell.indexOf(null, slot + 1), gap = rest >= 0 ? rest : unfilled();
+    if (gap >= 0) pick(gap, said); else showRoom({ keepId: 'run', say: said + 'Run.' });
+  }
+
+  // ── Saying the spell ──────────────────────────────────────
+  function takeStep() {
+    const t = play.test, before = t.state; if (!R.stepTest(t)) return false;
+    play.anim = moving() ? { before, at: performance.now(), ms: 640 } : null;
     const end = t.state.outcome; sound.step(t.last.events, end);
-    if (end === 'win' && !progress.done.includes(play.room.id)) progress.done.push(play.room.id);
-    if (end === 'win') { progress.current = (ROOMS[play.i + 1] || play.room).id; saveProgress(); }
-    const line = W.outcome(t), words = (end === 'win' || end === 'early' ? [] : W.results(t)).join(' ');
-    if (end) showTest({ say: words + ' ' + line.text }); else showTest({ redraw: true, keepId: 'step', say: words + (t.last.repeated || t.state.pointer === 0 ? ' ' + line.text : '') + ' Next: ' + nextWord() + '.' });
+    if (end === 'win') { if (!progress.done.includes(play.room.id)) progress.done.push(play.room.id); progress.current = (ROOMS[play.i + 1] || play.room).id; saveProgress(); }
+    return true;
   }
+  function atGap(keepId) { const g = play.test.state.pointer; showRoom({ keepId: keepId || 'slot' + g, say: 'The spell stops at word ' + (g + 1) + ', which is a gap.', line: { who: 'apprentice', mood: 'worried', text: 'Word ' + (g + 1) + ' is still a gap. What comes next?' } }); }
+  // How a test ended. After a failure the highlight waits on the gap nearest to the word that ended it.
+  function ended() {
+    const t = play.test, line = W.outcome(t), end = t.state.outcome;
+    if (end === 'win') { showRoom({ keepId: 'next', say: line.text + ' Next.' }); return; }
+    const gaps = R.gaps(play.room), g = gaps.filter(i => i <= t.last.at).pop() ?? gaps[0];
+    showRoom({ keepId: 'slot' + g, say: line.text + ' Word ' + (g + 1) + ', ' + (t.spell[g] ? W.LABEL[t.spell[g]] : 'gap') + '.' });
+  }
+  function oneStep() {
+    // While the brooms are moving, a Step does nothing and is not remembered for later.
+    if (play.anim) { showRoom({ redraw: true, keepId: 'step' }); return; }
+    if (R.atGap(play.test)) { atGap(); return; }
+    takeStep(); const t = play.test; if (t.state.outcome) { ended(); return; }
+    const next = t.spell[t.state.pointer], line = W.outcome(t);
+    showRoom({ redraw: true, keepId: 'step', say: W.results(t).join(' ') + (t.last.repeated || t.state.pointer === 0 ? ' ' + line.text : '') + ' Next: ' + (next ? W.LABEL[next] : 'a gap') + '.' });
+  }
+  // Run says one word after another, with a single choice on the screen: Pause. It stops at an ending,
+  // at a gap, or when the spell is going round in circles.
+  function run() {
+    if (play.test.state.outcome) { play.test = R.newTest(play.room, play.test.spell); play.anim = null; }
+    if (R.atGap(play.test)) { atGap(); return; }
+    play.running = true; play.picking = null; drawWords(W.outcome(play.test));
+    show({ title: roomTitle(play.i), goal: play.room.goal, room: true, choices: [{ id: 'hold', main: true, label: 'Pause', act: () => { play.running = false; showRoom({ keepId: 'run', say: 'Paused. Run.' }); } }], keepId: 'hold', say: 'Running.' });
+    const mine = play, ticket = play.ticket = {};
+    const go = () => {
+      if (play !== mine || !play.running || play.ticket !== ticket) return;
+      if (document.hidden) { setTimeout(go, 500); return; }
+      const t = play.test; if (R.atGap(t)) { stopRun(() => atGap()); return; }
+      takeStep(); drawWords(W.outcome(t)); drawStrip({}); paint();
+      if (!t.state.outcome && !t.last.repeated) { speech.speak(W.LABEL[t.last.word]); setTimeout(go, 900); return; }
+      setTimeout(() => { if (play === mine && play.running && play.ticket === ticket) stopRun(t.state.outcome ? ended : () => showRoom({ keepId: 'slot' + R.gaps(play.room).pop(), say: W.outcome(t).text })); }, moving() ? 700 : 300);
+    };
+    setTimeout(go, 350);
+  }
+  function stopRun(then) { play.running = false; then(); calm = performance.now() + 450; }
   function undoStep() {
-    const t = play.test, ended = !!t.state.outcome; play.anim = null;
-    const said = R.undoTest(t) ? 'Step undone. Next: ' + nextWord() + '.' : 'Nothing to undo yet.';
-    // After a halt or a spill the buttons change, so Undo keeps the highlight on itself.
-    showTest(ended ? { keepId: 'undo', say: said } : { redraw: true, keepId: 'undo', say: said });
+    const ended = !!play.test.state.outcome; play.anim = null;
+    const said = R.undoTest(play.test) ? 'Step undone.' : 'Nothing to undo yet.';
+    showRoom({ keepId: 'undo', redraw: !ended, say: said });
   }
-  // After a failed test, the highlight goes to the word that ended it.
-  function backToEdit() {
-    const t = play.test, failed = t.state.outcome && t.last ? t.last.at : null;
-    if (failed === null) showEdit(); else showEdit('slot' + failed, 'Slot ' + (failed + 1) + ': ' + W.LABEL[play.spell[failed]] + ' ended the test.', { ...W.outcome(t), text: 'Word ' + (failed + 1) + ', ' + W.LABEL[play.spell[failed]] + ', ended the test. You can change any card.' });
-  }
+  function showHint(level) { const text = 'Hint ' + level + ': ' + play.room.hints[level - 1]; play.hint = level; showRoom({ say: text, line: { who: 'apprentice', mood: 'happy', text } }); }
 
   // ── Menus ─────────────────────────────────────────────────
   const allDone = () => progress.done.length === ROOMS.length;
@@ -235,45 +250,47 @@
       paragraphs: [allDone() ? 'The floor is dry, and the brooms are resting. The master is nearly smiling.' : 'The brooms are flooding the workshop, and you have forgotten the word that stops them.', { note: 'One spell. Two brooms. Take as long as you like.' }],
       choices: [
         { id: 'play', label: started ? 'Continue: room ' + (i + 1) : 'Play', act: () => enter(started ? i : 0) },
-        ...(progress.done.length ? [{ id: 'rooms', label: 'Choose a room', act: () => showRooms(() => showMain('rooms')) }] : []),
+        { id: 'rooms', label: 'Choose a room', act: () => showRooms(() => showMain('rooms')) },
         { id: 'how', label: 'How to play', act: () => showHow(0) }, { id: 'settings', label: 'Settings', act: () => showSettings(() => showMain('settings')) },
         { id: 'credits', label: 'Credits', act: showCredits }, { id: 'exit', label: exitLabel(), act: exitGame },
       ] });
   }
   function showRooms(back) {
-    show({ title: 'Choose a room', wide: true, say: 'Choose a room.', paragraphs: [{ note: progress.done.length + ' of ' + ROOMS.length + ' rooms solved. Solve a room to open the next one.' }],
+    show({ title: 'Choose a room', wide: true, say: 'Choose a room.', paragraphs: [{ note: progress.done.length + ' of ' + ROOMS.length + ' rooms solved.' + (allDone() ? '' : ' Stuck, or want something harder? The next two rooms are open too.') }], keepId: progress.current || ROOMS[0].id,
       choices: [...ROOMS.map((r, i) => ({ id: r.id, label: (i + 1) + '. ' + (isOpen(i) ? r.name + (isDone(i) ? ' ✓ Solved' : '') : 'Locked'), speak: 'Room ' + (i + 1) + '. ' + r.name + (isDone(i) ? '. Solved' : ''), disabled: !isOpen(i), act: () => enter(i) })), { id: 'back', label: 'Back', act: back }] });
   }
-  function showPause(back) {
-    pageFace = ['apprentice', 'worried'];
-    show({ title: 'Paused', say: 'Paused.', paragraphs: ['Your spell is saved. Nothing moves until you come back.'], choices: [
-      { id: 'resume', label: 'Resume', act: back }, { id: 'settings', label: 'Settings', act: () => showSettings(() => showPause(back)) },
-      { id: 'rooms', label: 'Choose a room', act: () => showRooms(() => showPause(back)) }, { id: 'main', label: 'Main menu', act: () => showMain() }, { id: 'exit', label: exitLabel(), act: exitGame },
+  function showMenu(keepId = null) {
+    pageDry = false; const i = ROOMS.indexOf(play.room), here = play, level = play.hint === 1 ? 2 : 1, back = id => () => { play = here; showMenu(id); };
+    const whole = () => play.room.goal + ' ' + play.room.lanes.map((_, k) => W.lane(play.room, k, play.test.state)).join(' ') + ' ' + W.spell(play.test.spell);
+    show({ title: 'Room ' + (i + 1) + ' menu', keepId, say: keepId ? null : 'Menu.', paragraphs: ['Your spell is saved. Nothing moves until you come back.'], choices: [
+      { id: 'resume', label: 'Back to the room', act: () => showRoom({ keepId: 'menu' }) }, { id: 'hint', label: level === 1 ? 'Hint' : 'Second hint', act: () => showHint(level) },
+      { id: 'read', label: 'Read the room and spell', act: () => speakHeld(whole()) }, { id: 'rooms', label: 'Choose a room', act: () => showRooms(back('rooms')) },
+      { id: 'settings', label: 'Settings', act: () => showSettings(back('settings')) }, { id: 'main', label: 'Main menu', act: () => showMain() }, { id: 'exit', label: exitLabel(), act: exitGame },
     ] });
   }
   function showFinale() {
-    pageFace = ['wizard', 'pleased'];
+    pageDry = true;
     const said = ['The master looks at the tubs. He looks at the brooms. He looks at you for a very long time.', '"Dry," he says at last. "Quite dry." It is the nicest thing he has ever said to you.'];
     play = null;
-    show({ title: 'The master is impressed', paragraphs: [...said, { note: 'You have solved all ' + ROOMS.length + ' rooms. Many have more than one answer.' }], say: said.join(' '), choices: [
+    show({ title: 'The master is impressed', paragraphs: [...said, { note: 'You have solved all ' + ROOMS.length + ' rooms.' }], say: said.join(' '), choices: [
       { id: 'rooms', label: 'Choose a room', act: () => showRooms(() => showMain()) }, { id: 'main', label: 'Main menu', act: () => showMain() }, { id: 'exit', label: exitLabel(), act: exitGame },
     ] });
   }
   const HOW = [
-    ['The spell', ['A spell is a row of words. Step says the next word, and every broom obeys it at the same moment.', 'After the last word, the spell starts again. Only Stop ends it.']],
+    ['The spell', ['A spell is a row of words. Both brooms obey each word at the same moment, but they are in different places, so it may not do the same thing to both.', 'Some words are sealed. Fill the gaps, then choose Run. After its last word a spell starts again: only Stop ends it.']],
     ['The words', ['Fetch fills an empty bucket at a well. Left and Right hop one tile, or stay put at the end of the lane.', 'Pour empties a full bucket into a tub. With no tub there, the broom keeps its water. If the tub is already full, it spills.']],
-    ['Winning', ['Say Stop when every tub is exactly full. Water left in a bucket is fine.', 'If it goes wrong, undo a step or change the spell. Nothing is ever lost, and there is no time limit.']],
-    ['Your switches', ['One switch: the highlight moves by itself, and Enter chooses. Space pauses it, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses.']],
+    ['Winning', ['Stop when every tub is exactly full. Water left in a bucket is fine.', 'If it goes wrong, change any gap: the brooms go back to just before that word. Step says one word at a time. There is no time limit.']],
+    ['Your switches', ['One switch: the highlight moves by itself, and Enter chooses. Space pauses it, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses. Hold Space to go backwards.']],
   ];
   function showHow(page, turned = false) {
-    const [title, paras] = HOW[page], next = (page + 1) % HOW.length, read = title + '. ' + paras.join(' '); pageFace = ['apprentice', 'happy'];
+    const [title, paras] = HOW[page], next = (page + 1) % HOW.length, read = title + '. ' + paras.join(' '); pageDry = false;
     show({ title: 'How to play: ' + title, paragraphs: [...paras, { note: 'Page ' + (page + 1) + ' of ' + HOW.length }], keepId: turned ? 'next' : null, say: read, choices: [
       { id: 'next', label: 'Next page: ' + HOW[next][0], act: () => showHow(next, true) }, { id: 'read', label: 'Read this page', act: () => speakHeld(read) }, { id: 'back', label: 'Back', act: () => showMain('how') },
     ] });
   }
   function showCredits() {
-    pageFace = ['wizard', 'pleased'];
-    show({ title: 'Credits', say: 'Credits.', paragraphs: ['Inspired by the ballad Der Zauberlehrling by Johann Wolfgang von Goethe, first printed in 1798.', 'The words, puzzles, characters and sounds are our own. Some furniture is from the Pixor library (pixor.art), given to the public domain (CC0). Lettering: Lexend, under the SIL Open Font License.'], choices: [{ id: 'back', label: 'Back', act: () => showMain('credits') }] });
+    pageDry = true;
+    show({ title: 'Credits', say: 'Credits.', paragraphs: ['Inspired by the ballad Der Zauberlehrling by Johann Wolfgang von Goethe, first printed in 1798.', 'The words, puzzles and sounds are our own. The pictures are made from 3D models in the Pixor library (pixor.art), given to the public domain (CC0). Lettering: Lexend, under the SIL Open Font License.'], choices: [{ id: 'back', label: 'Back', act: () => showMain('credits') }] });
   }
   function showSettings(back, keepId = null, say = null) {
     const again = (id, said) => { savePrefs(); applyDisplay(); showSettings(back, id, said); };
@@ -315,8 +332,5 @@
   window.addEventListener('resize', () => paint());
   hub.start();
   document.body.className = 'page title';
-  applyDisplay();
-  showMain();
-  Scene.onReady(() => paint());
-  requestAnimationFrame(frame);
+  Scene.ready.then(() => { applyDisplay(); showMain(); requestAnimationFrame(frame); });
 })();
