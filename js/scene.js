@@ -1,11 +1,12 @@
-// The pictures. The sprites are rendered from CC0 models in the Pixor library by tools/build_sprites.cjs;
-// the walls, floors, light, water and faces are drawn here. Nothing here changes the puzzle: drawLane is
+// The pictures. The sprites are rendered from CC0 models in the Pixor library by tools/build_sprites.cjs.
+// The master (assets/wizard.png) and the apprentice (assets/george.png) are by other artists: see CREDITS.md.
+// The walls, floors, light, water and the brooms' faces are drawn here. Nothing here changes the puzzle: drawLane is
 // given the state before a step, the state after it, and how far the movement has got (0 to 1).
 (function () {
   'use strict';
   const TILE = 80, H = 160, FLOOR = 94, BACK = 124, FRONT = 153, OUT = '#1a1016';
-  const AT = window.BroomSprites, sheet = new Image();
-  const ready = new Promise(done => { sheet.onload = sheet.onerror = () => done(); }); sheet.src = 'assets/sprites.png';
+  const AT = window.BroomSprites, sheet = new Image(), WIZARD = new Image(), GEORGE = new Image();
+  const ready = Promise.all([[sheet, 'sprites'], [WIZARD, 'wizard'], [GEORGE, 'george']].map(([im, name]) => new Promise(done => { im.onload = im.onerror = () => done(); im.src = 'assets/' + name + '.png'; })));
   const LOOK = {
     bench: { brick: ['#5d4650', '#664d55', '#553f4b', '#6b5259'], mortar: '#3a2a35', panel: '#4b2f28', panelHi: '#6b4636', floor: ['#4a4152', '#514759', '#443b4c'], tile: ['#8d8398', '#968ba1', '#857b91'], furniture: ['bookshelf', 'clock', 'globe', 'telescope', 'crate'], wall: ['window', 'torch', 'candelabra'] },
     pantry: { brick: ['#40544f', '#475d56', '#3a4c49', '#4d645b'], mortar: '#263533', panel: '#443024', panelHi: '#664832', floor: ['#3c4446', '#434c4e', '#363d40'], tile: ['#8a9189', '#949b92', '#818880'], furniture: ['stove', 'barrel', 'cauldron', 'crate'], wall: ['pots', 'herbs', 'spices', 'torch'] },
@@ -30,7 +31,12 @@
     // A sprite with the middle of its foot at x, y, or with its top there when hung.
     const put = (name, x, y, hang) => { const s = AT[name]; if (sheet.naturalWidth) g.drawImage(sheet, s[0], s[1], s[2], s[3], Math.round(x - s[2] / 2), Math.round(hang ? y : y - s[3]), s[2], s[3]); };
     const light = (x, y, rad, rgb, a) => { const q = g.createRadialGradient(x, y, 0, x, y, rad); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(.45, `rgba(${rgb},${a * .4})`); q.addColorStop(1, `rgba(${rgb},0)`); g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = q; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); g.restore(); };
-    return { g, r, disc, text, fade, put, light };
+    // People, with the middle of their feet at x, y. The master's poses are 60 x 90: row 0 is the front view,
+    // row 1 walks left and row 3 stands facing left. The apprentice's are 48 x 48, drawn at twice their size:
+    // front, left, back and right, with a row for each step.
+    const master = (x, y, col, row) => { if (WIZARD.naturalWidth) g.drawImage(WIZARD, col * 60, row * 90, 60, 90, Math.round(x - 30), Math.round(y - 90), 60, 90); };
+    const apprentice = (x, y, step = 0) => { if (GEORGE.naturalWidth) g.drawImage(GEORGE, 0, step * 48, 48, 48, Math.round(x - 48), Math.round(y - 86), 96, 96); };
+    return { g, r, disc, text, fade, put, light, master, apprentice };
   }
 
   // ── Walls, floor and furniture: painted once for each room and size, then kept ──
@@ -157,9 +163,9 @@
     if (!v.contrast) p.fade(.6, () => p.light(W / 2, 128, n * 38, '255,190,120', .2));
     for (const x of [ox - 8, ox + n * TILE + 2]) { p.r(x - 1, 76, 8, 80, OUT); p.r(x, 77, 6, 78, '#8a5733'); p.r(x, 77, 2, 78, '#b97c4a'); p.r(x + 5, 77, 1, 78, '#5d3820'); p.r(x - 2, 70, 10, 8, OUT); p.r(x - 1, 71, 8, 6, '#e8b04a'); p.r(x - 1, 71, 8, 2, '#ffe08a'); p.r(x, 100, 6, 3, '#3a2a35'); }
 
-    // The master looks in on a spill; the apprentice cheers a win.
-    if (v.outcome === 'spill' && t > .5) { p.put('wizard-side', W - 24, 122); }
-    if (v.outcome === 'win' && t >= 1 && !v.lane) p.put('apprentice', 22, 122 - Math.abs(Math.round(Math.sin(time * 6) * 5)));
+    // The master strides in on a spill; the apprentice cheers a win.
+    if (v.outcome === 'spill' && t > .3 && e && e.type === 'spill') { const q = clamp((t - .3) / .7); p.light(W - 32 + 64 * (1 - q), 84, 52, '255,190,120', .5); shadow(p, W - 32 + 64 * (1 - q), 122, 15); if (q < 1) p.master(W - 32 + 64 * (1 - q), 123, Math.floor(q * 8) % 8, 1); else p.master(W - 32, 123, 0, 3); }
+    if (v.outcome === 'win' && t >= 1 && !v.lane) { shadow(p, 32, 122, 14); p.apprentice(32, 122 - Math.abs(Math.round(Math.sin(time * 6) * 5)), Math.floor(time * 4) % 4); }
 
     const pouring = e && (e.type === 'pour' || e.type === 'spill');
     lane.tiles.forEach((tile, i) => {
@@ -196,17 +202,21 @@
   }
 
   // ── The speaker beside the words ──────────────────────────
+  // Each face is part of a character's front view: the apprentice at twice its size, the master as it is
+  // (his sheet already has pixels twice as large). The moods are drawn over it, in
+  // the sheet's own pixels (q), so that they match.
   function drawFace(canvas, who, mood) {
-    canvas.width = 62; canvas.height = 60; const p = pen(canvas.getContext('2d')), wiz = who === 'wizard'; p.r(0, 0, 62, 60, wiz ? '#4a2038' : '#28405a'); p.light(31, 30, 40, wiz ? '255,120,80' : '255,190,110', .35);
-    const s = AT[who + '-face']; if (sheet.naturalWidth) p.g.drawImage(sheet, s[0] + (wiz ? 4 : 0), s[1] + (wiz ? 33 : 0), 62, 60, 0, wiz ? 0 : 1, 62, 60);
-    const [ax, bx, ey] = wiz ? [29, 44, 27] : [26, 39, 19];
-    if (wiz) { for (const [x, s2] of [[ax, 1], [bx, -1]]) { if (mood === 'cross') { p.r(x - 4, ey - 5 + (s2 > 0 ? 0 : 1), 4, 2, '#f4efe6'); p.r(x, ey - 4 + (s2 > 0 ? 1 : -1), 4, 2, '#f4efe6'); } else { p.r(x - 4, ey - 6, 8, 2, '#f4efe6'); p.r(x - 3, ey - 2, 6, 5, '#e8a070'); p.r(x - 3, ey, 6, 1, OUT); p.r(x - 3, ey + 1, 1, 1, OUT); p.r(x + 2, ey + 1, 1, 1, OUT); } } p.r(30, ey + 11, 14, 3, '#f4efe6'); if (mood === 'cross') { p.r(33, ey + 15, 8, 2, OUT); p.r(31, ey + 17, 2, 2, OUT); p.r(41, ey + 17, 2, 2, OUT); } else { p.r(31, ey + 14, 2, 2, OUT); p.r(33, ey + 16, 8, 2, OUT); p.r(41, ey + 14, 2, 2, OUT); } return; }
-    for (const x of [ax, bx]) {
-      if (mood === 'happy') { p.r(x - 3, ey - 3, 7, 7, '#d98a5a'); p.r(x - 3, ey, 2, 2, OUT); p.r(x - 1, ey - 1, 3, 2, OUT); p.r(x + 2, ey, 2, 2, OUT); }
-      else { p.r(x - 3, ey - 4, 7, 9, OUT); p.r(x - 2, ey - 3, 5, 7, '#fff'); p.r(x, ey - 1, mood === 'shocked' ? 2 : 3, mood === 'shocked' ? 2 : 4, OUT); }
-      p.r(x - 3, ey - (mood === 'shocked' ? 9 : 7) + (mood === 'worried' && x === ax ? 1 : 0), 4, 1, '#3a2418'); p.r(x + 1, ey - (mood === 'shocked' ? 9 : 7) + (mood === 'worried' && x === bx ? 1 : 0), 3, 1, '#3a2418');
+    canvas.width = 62; canvas.height = 60; const p = pen(canvas.getContext('2d')), wiz = who === 'wizard'; p.r(0, 0, 62, 60, wiz ? '#7a4a58' : '#28405a'); p.light(31, 30, 40, wiz ? '255,120,80' : '255,190,110', .35);
+    const [sx, sy, k] = wiz ? [-1, 4, 1] : [9, 11, 2], q = (x, y, w, h, c) => p.r((x - sx) * k, (y - sy) * k, w * k, h * k, c), im = wiz ? WIZARD : GEORGE;
+    if (im.naturalWidth) p.g.drawImage(im, Math.max(0, sx), sy, 62 / k - (wiz ? 2 : 0), 60 / k, wiz ? 1 : 0, 0, wiz ? 60 : 62, 60);
+    if (wiz) {
+      if (mood === 'cross') { q(22, 35, 3, 1, OUT); q(25, 36, 2, 1, OUT); q(33, 36, 2, 1, OUT); q(35, 35, 3, 1, OUT); q(28, 43, 5, 1, OUT); q(27, 44, 1, 1, OUT); q(33, 44, 1, 1, OUT); }
+      else { q(22, 36, 6, 6, '#ffcb9c'); q(32, 36, 7, 6, '#ffcb9c'); for (const x of [22, 33]) { q(x, 39, 1, 1, OUT); q(x + 1, 38, 3, 1, OUT); q(x + 4, 39, 1, 1, OUT); } q(27, 42, 1, 1, OUT); q(28, 43, 5, 1, OUT); q(33, 42, 1, 1, OUT); }
+      return;
     }
-    if (mood === 'happy') { p.r(26, 31, 14, 2, OUT); p.r(27, 33, 12, 3, OUT); p.r(28, 32, 10, 2, '#fff'); p.r(30, 35, 6, 1, '#d0506a'); } else if (mood === 'shocked') { p.r(29, 31, 8, 8, OUT); p.r(30, 34, 6, 4, '#a83a50'); } else { p.r(28, 34, 3, 1, OUT); p.r(31, 33, 5, 1, OUT); p.r(36, 34, 2, 1, OUT); p.r(48, 12, 3, 5, '#8fd4ff'); p.r(49, 10, 1, 2, '#8fd4ff'); }
+    if (mood === 'happy') { q(17, 27, 5, 6, '#ffe1b8'); q(26, 27, 6, 6, '#ffe1b8'); for (const x of [17, 27]) { q(x, 30, 1, 1, OUT); q(x + 1, 29, 3, 1, OUT); q(x + 4, 30, 1, 1, OUT); } q(22, 32, 5, 1, OUT); q(23, 33, 3, 1, '#c4483c'); }
+    else if (mood === 'shocked') { q(23, 32, 3, 3, OUT); q(24, 33, 1, 1, '#c4483c'); }
+    else { q(23, 32, 3, 1, OUT); q(22, 33, 1, 1, OUT); q(26, 33, 1, 1, OUT); q(36, 17, 2, 3, '#8fd4ff'); q(36, 16, 1, 1, '#8fd4ff'); }
   }
 
   // ── The title picture, also used for the hub's cover ──────
@@ -220,9 +230,10 @@
       const v = q.g.createRadialGradient(144, 96, 50, 144, 90, 190); v.addColorStop(0, 'rgba(12,6,24,0)'); v.addColorStop(1, 'rgba(12,6,24,.66)'); q.g.fillStyle = v; q.g.fillRect(0, 0, W, HH); q.light(144, 50, 90, '120,160,255', .22);
     }
     g.drawImage(titleWall, 0, 0);
-    if (dry) p.put('wizard', 176, 142); p.put('apprentice', dry ? 122 : 144, 150 + (dry ? 0 : Math.round(Math.sin(time * 3))));
+    if (!dry) p.apprentice(144, 118 + Math.round(Math.sin(time * 3)));   // on a stool, to see over the desk
     for (const [x, k] of [[92, 0], [196, 2]]) p.light(x, 108, 60, '255,160,70', .3 + .05 * Math.sin(time * 9 + k));
-    p.put('desk', 118, 156); p.put('desk', 170, 156); p.put('candelabra', 98, 116); p.put('candelabra', 190, 116); p.put('book', 144, 117); p.put('books', 166, 115);
+    p.put('desk', 118, 156); p.put('desk', 170, 156); p.put('candelabra', 98, 116); p.put('candelabra', 190, 116); p.put('book', 144, 117);
+    if (dry) { shadow(p, 118, 164, 14); p.apprentice(118, 164); p.light(170, 124, 46, '255,190,120', .3); shadow(p, 170, 164, 16); p.master(170, 165, 0, 0); }
     const bob = i => Math.round(Math.sin(time * 2 + i) * 2);
     g.save(); g.translate(0, dry ? 14 : 2); broom(p, 'bristle', 44, FRONT + bob(0), { full: !dry, look: 1, eyes: dry ? 'happy' : 'open', lean: dry ? 0 : Math.sin(time) > .6 ? 1 : 0 }, time); broom(p, 'twig', 228, FRONT + bob(2), { full: !dry, look: -1, eyes: dry ? 'happy' : 'open' }, time); g.restore();
     if (!dry) { p.fade(.75, () => p.r(0, 156, W, 24, '#2273c4')); for (let y = 156, n = 0; y < 180; y += 6, n++) for (let x = -30; x < W; x += 30) { const d = (time * (n % 2 ? -5 : 6) + n * 13) % 30; p.r(x + d, y, 14 - n * 2, 1, n ? '#6bbcff' : '#d6f3ff'); } p.put('pail', 96, 170 + bob(1)); p.fade(.8, () => p.r(82, 166, 30, 6, '#2273c4')); }

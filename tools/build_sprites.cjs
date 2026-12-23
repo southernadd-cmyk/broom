@@ -14,8 +14,6 @@ const LIST = [   // name, model, height in pixels, options
   ['twig', 'broom', 78, T], ['twig-l', 'broom', 78, { ...T, roll: 11 }], ['twig-r', 'broom', 78, { ...T, roll: -11 }],
   ['pail', 'bucket-metal', 29, pail], ['pail-full', 'bucket-metal', 29, { ...pail, water: true }], ['pail-tip', 'bucket-metal', 29, { ...pail, roll: 62 }],
   ['well', 'well', 74, { pitch: 20 }], ['tub', 'bucket', 45, tub],
-  ['wizard', 'wizard-npc', 112, { pitch: 6 }], ['wizard-side', 'wizard-npc', 112, { pitch: 6, yaw: -38 }], ['apprentice', 'villager', 92, { pitch: 6 }],
-  ['wizard-face', 'wizard-npc', 250, { pitch: 3, yaw: 14, top: 92 }], ['apprentice-face', 'villager', 190, { pitch: 3, yaw: 14, top: 62 }],
   ['bookshelf', 'bookshelf', 84], ['globe', 'globe', 52, { yaw: 30 }], ['clock', 'clock-grandfather', 86], ['candelabra', 'candelabra', 34], ['books', 'book-stack', 20, { yaw: 20 }], ['telescope', 'telescope', 56, { yaw: 20 }], ['crate', 'crate', 32, { yaw: 20 }],
   ['herbs', 'hanging-herbs', 34], ['pots', 'hanging-pots', 34], ['spices', 'spice-rack', 30], ['stove', 'stove-kitchen', 82, { yaw: 12 }], ['barrel', 'barrel', 44], ['cauldron', 'cauldron', 46],
   ['washing', 'washing-line', 30], ['basin', 'washbasin', 46, { yaw: 14 }], ['rain', 'barrel-rain', 78, { yaw: -10 }], ['desk', 'desk-wood', 44, { pitch: 10 }], ['book', 'open-book', 13, { pitch: 30 }],
@@ -43,7 +41,7 @@ async function render(list) {
     // A dark line one pixel wide round the outside, as in the rest of the game's art.
     const im = g.getImageData(0, 0, N, N), d = im.data, a = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) { a[i] = d[i * 4 + 3] > 100 ? 1 : 0; d[i * 4 + 3] = a[i] * 255; }
     let x0 = N, y0 = N, x1 = 0, y1 = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; if (!a[i] && ((x && a[i - 1]) || (x < N - 1 && a[i + 1]) || (y && a[i - N]) || (y < N - 1 && a[i + N]))) { d.set([26, 16, 22, 255], i * 4); } if (d[i * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
-    g.putImageData(im, 0, 0); if (o.top) y1 = Math.min(y1, y0 + o.top);
+    g.putImageData(im, 0, 0);
     if (x1 < x0) throw new Error('nothing drawn for ' + name); done.push({ name, cv, x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
   }
   // Pack in rows, tallest first.

@@ -290,7 +290,7 @@
   }
   function showCredits() {
     pageDry = true;
-    show({ title: 'Credits', say: 'Credits.', paragraphs: ['Inspired by the ballad Der Zauberlehrling by Johann Wolfgang von Goethe, first printed in 1798.', 'The words, puzzles and sounds are our own. The pictures are made from 3D models in the Pixor library (pixor.art), given to the public domain (CC0). Lettering: Lexend, under the SIL Open Font License.'], choices: [{ id: 'back', label: 'Back', act: () => showMain('credits') }] });
+    show({ title: 'Credits', wide: true, say: 'Credits.', paragraphs: ['Inspired by the ballad Der Zauberlehrling by Johann Wolfgang von Goethe, first printed in 1798.', 'The master: "Wizard" by Stafford McIntyre, for the PlatForge project, CC BY-SA 3.0. The apprentice: "George" by sheep, CC BY 3.0. Both are from opengameart.org, enlarged, with expressions added.', 'Other pictures: made from Pixor library models (pixor.art, CC0). Lettering: Lexend, SIL Open Font License. Words, puzzles and sounds: our own.'], choices: [{ id: 'back', label: 'Back', act: () => showMain('credits') }] });
   }
   function showSettings(back, keepId = null, say = null) {
     const again = (id, said) => { savePrefs(); applyDisplay(); showSettings(back, id, said); };
