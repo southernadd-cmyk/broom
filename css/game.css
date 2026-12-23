@@ -45,6 +45,9 @@ button.card { cursor: pointer; }
 .card .no { position: absolute; left: 3px; top: 0; font-weight: 700; font-size: .85rem; }
 .card img { width: 36px; height: 36px; image-rendering: pixelated; }
 .card b { font-weight: 700; font-size: 1.04rem; }
+/* The end of a round, in rooms where the spell goes round and round. */
+.round { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.12; font-size: .8rem; color: var(--text); background: #2c1c4c; box-shadow: 0 0 0 2px #e0b95a, 0 0 0 4px var(--out); padding: 3px; }
+.round img { width: 26px; height: 26px; image-rendering: pixelated; } .round b { font-size: 1.02rem; }
 .next .card { outline: 4px solid #35b06a; outline-offset: 2px; }
 .tab { position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); top: -20px; background: var(--next); color: #fff; font-weight: 700; font-size: .78rem; line-height: 1; padding: 4px 10px; white-space: nowrap; box-shadow: 0 0 0 2px var(--out); }
 #strip li:last-child .tab { left: auto; right: 0; transform: none; }
@@ -109,16 +112,18 @@ html.hc #picture { display: none; } html.hc :is(.lane .who > *, .lane .result) {
 html.hc #status { background: #000; outline: 2px solid #fff; }
 html.hc .btn { background: #000; box-shadow: 0 0 0 2px #fff; } html.hc .btn:not([disabled]):hover { background: #222; } html.hc .btn img { background: #fff; } html.hc .btn.scan-hi { background: #333; } html.hc .btn[disabled] { box-shadow: 0 0 0 1px #aaa; }
 html.hc .card { background: #000; color: #fff; box-shadow: inset 0 0 0 1px #fff; padding: 8px; } html.hc .gap .card { box-shadow: inset 0 0 0 5px #fff; } html.hc .next .card { outline-color: #fff; } html.hc .card img { background: #fff; } html.hc .card .no { left: 9px; top: 7px; } html.hc .sealed .card::after { right: 7px; top: 7px; }
+html.hc .round { background: #000; box-shadow: 0 0 0 2px #fff; } html.hc .round img { background: #fff; }
 html.hc .tab { box-shadow: 0 0 0 2px #fff; }
 
 /* ── Choosing a room: a picture of each ── */
 @media (min-width: 760px) and (min-height: 561px) {
-  body.rooms #choices { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 20px; }
+  body.rooms #choices { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px 22px; } body.rooms .btn { grid-column: span 2; }
+  body.rooms .btn:nth-child(4):nth-last-child(3) { grid-column: 2 / span 2; } body.rooms .btn:first-child:nth-last-child(5), body.rooms .btn:first-child:nth-last-child(5) ~ .btn { grid-column: span 3; }
   body.rooms .btn { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 0; padding: 0; text-align: center; font-size: .92rem; min-height: 0; }
-  body.rooms .btn canvas { display: block; width: 100%; height: clamp(44px, 12.5vh, 170px); object-fit: cover; object-position: 50% 100%; } body.rooms .btn span { padding: 5px 4px 4px; }
+  body.rooms .btn canvas { display: block; width: 100%; height: clamp(60px, 23vh, 330px); object-fit: cover; object-position: 50% 100%; } body.rooms .btn span { padding: 5px 4px 4px; }
   body.rooms .btn[disabled] canvas { filter: grayscale(1) brightness(.35); }
   html:not(.hc) body.rooms .btn.solved span { background: rgba(31,107,74,.9); }
-  body.rooms .btn:last-child { grid-column: 1 / -1; justify-self: center; width: 260px; min-height: 48px; justify-content: center; }
+  html body.rooms #choices .btn:last-child { grid-column: 1 / -1; justify-self: center; width: 260px; min-height: 48px; justify-content: center; }
 }
 
 /* ── Narrow and upright: one lane above the other, the spell in two rows ── */
@@ -129,7 +134,7 @@ html.hc .tab { box-shadow: 0 0 0 2px #fff; }
   #lanes { flex-direction: column; gap: 7px; }
   .lane .who { left: 6px; right: 6px; top: 5px; font-size: .78rem; } .lane .who > * { padding: 2px 8px; } .lane .result { padding: 2px 8px; min-height: 0; } .lane .result:empty { display: none; }
   body.room :is(.result, #status, #goal) { font-size: .86rem; line-height: 1.22; }
-  #say { padding: 9px 12px 2px; gap: 16px; } #face { width: 46px; height: 45px; } #status { padding: .3em .7em; }
+  #say { padding: 9px 12px 2px; gap: 16px; } #face { width: 46px; height: 45px; } #status { padding: .3em .7em; } .round { font-size: .66rem; } .round img { width: 16px; height: 16px; } .round b { font-size: .8rem; }
   html:not(.hc):not(.large-text) body.room h1 { font-size: 20px; line-height: 22px; text-shadow: 0 2px #6b3d12, 0 3px var(--out); }
   #strip { grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); gap: 17px 9px; padding: 19px 10px 3px; }
   .card { min-height: 50px; padding: 0; } .card img { width: 26px; height: 26px; } .card b { font-size: .84rem; } .card .no { left: 1px; top: -2px; font-size: .76rem; } .sealed .card::after { width: 8px; height: 8px; }
@@ -143,12 +148,12 @@ html.hc .tab { box-shadow: 0 0 0 2px #fff; }
   body.page .btn { min-height: 46px; } body.wide #choices { grid-template-columns: 1fr; gap: 12px; } body.wide .btn { min-height: 40px; padding-block: 0; }
 }
 @media (max-width: 759px) and (max-height: 760px) {
-  body.title #picture { height: 34%; }
+  body.title #picture { height: 34%; } .lane .who { top: 3px; } .lane .who > * { padding-block: 1px; }
   body.page #choices { gap: 10px; } body.page .btn, body.wide .btn { min-height: 36px; padding: 0 10px; line-height: 1.05; } body.wide #choices { gap: 9px; } html:not(.large-text) body.wide .btn { min-height: 30px; } html:not(.hc) body.wide .btn { border-width: 4px 6px; border-image-width: 8px; } body.page #screen { gap: 8px; padding-block: 8px; } body.wide #body, body.wide .btn { font-size: .86rem; }
   #say { padding-top: 8px; } #face { width: 40px; height: 39px; } body.room :is(.result, #status, #goal) { font-size: .8rem; line-height: 1.18; } .card { min-height: 46px; } .card img { width: 21px; height: 21px; } #strip { gap: 16px 9px; } body.room #choices { padding: 9px 12px 11px; }
 }
 /* ── A tablet held upright: one lane above the other ── */
-@media (min-width: 760px) and (max-aspect-ratio: 1/1) { #lanes { flex-direction: column; } #strip { grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); gap: 26px 16px; } body.room #choices.words .btn { flex-direction: column; gap: 2px; padding-inline: 0; } body.page:not(.wide) #screen { width: 50%; } html:not(.hc) body.page:not(.wide) #screen::before { width: 62%; } body.rooms #choices { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 760px) and (max-aspect-ratio: 1/1) { #lanes { flex-direction: column; } #strip { grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); gap: 26px 16px; } body.room #choices.words .btn { flex-direction: column; gap: 2px; padding-inline: 0; } body.page:not(.wide) #screen { width: 50%; } html:not(.hc) body.page:not(.wide) #screen::before { width: 62%; } }
 /* ── A large screen: everything grows together ── */
 @media (min-width: 1700px) and (min-height: 900px) {
   :root { --base: 25px; --edge: 24px; } html.large-text { --base: 28px; }
@@ -167,7 +172,7 @@ html.hc .tab { box-shadow: 0 0 0 2px #fff; }
   body.room :is(#goal, .result, #status) { font-size: .84rem; line-height: 1.16; } .lane .who { font-size: .76rem; top: 5px; left: 7px; right: 7px; } .lane .who > * { padding: 1px 7px; } #lanes { gap: 10px; }
   .lane .result { padding: 1px 8px; min-height: calc(1.16em + 2px); }
   #say { padding: 8px 16px 0; } #face { width: 31px; height: 30px; } #status { padding: .2em .8em; }
-  #strip { gap: 10px 9px; padding: 17px 14px 2px; } .card { min-height: 32px; flex-direction: row; gap: 2px; padding: 0 0 0 11px; } .card img { width: 20px; height: 20px; } .card b { font-size: .8rem; } .card .no { top: -1px; left: 2px; font-size: .72rem; } .sealed .card::after { width: 6px; height: 6px; } .long .card { padding-left: 9px; } .long .card .no { font-size: .62rem; left: 1px; } .long .card img { display: none; } .tab { top: -14px; font-size: .68rem; padding: 2px 6px; }
+  #strip { gap: 10px 9px; padding: 17px 14px 2px; } .card { min-height: 32px; flex-direction: row; gap: 2px; padding: 0 0 0 11px; } .card img { width: 20px; height: 20px; } .card b { font-size: .8rem; } .card .no { top: -1px; left: 2px; font-size: .72rem; } .sealed .card::after { width: 6px; height: 6px; } .long .card { padding-left: 9px; } .long .card .no { font-size: .62rem; left: 1px; } .long .card img { display: none; } .tab { top: -14px; font-size: .68rem; padding: 2px 6px; } .round { font-size: .66rem; flex-direction: row; flex-wrap: wrap; gap: 0 5px; padding: 0 3px; } .round img { display: none; } .round b { font-size: .8rem; }
   html.hc .card { padding: 2px 2px 2px 14px; } html.hc .card .no { top: 2px; left: 6px; } html.hc .sealed .card::after { right: 4px; top: 4px; }
   body.room #choices { padding: 10px 14px 11px; gap: 16px; } body.room .btn { min-height: 38px; padding: 0 10px; font-size: 1rem; } body.room .btn img { width: 24px; height: 24px; }
   body.page #screen { gap: 7px; width: 56%; padding: 8px 18px; } html:not(.hc) body.page #screen::before { width: 68%; } body.page #choices { gap: 12px; grid-template-columns: 1fr 1fr; } body.page .btn { min-height: 38px; padding: 0 10px; line-height: 1.1; }
@@ -183,7 +188,7 @@ html.hc .tab { box-shadow: 0 0 0 2px #fff; }
 @keyframes enter { from { opacity: 0; filter: brightness(.2); } } @keyframes rise { from { opacity: 0; transform: translateY(14px); } } @keyframes swap { from { opacity: .2; transform: translateY(8px); } }
 @keyframes stamp { 0% { transform: scale(1.35); filter: brightness(1.7); } 55% { transform: scale(.95); } } @keyframes speak { 0% { transform: translateY(0); } 35% { transform: translateY(-9px); filter: brightness(1.45); } } @keyframes breathe { 50% { box-shadow: 0 0 0 7px var(--highlight), 0 0 0 9px var(--out), 0 0 26px 10px rgba(255,210,63,.5); } }
 html.motion .enter:is(#screen) { animation: enter .35s ease-out; } html.motion .enter :is(#choices, #say, #strip) { animation: rise .35s ease-out; } html.motion .swap { animation: swap .18s ease-out; }
-html.motion .fresh .card { animation: stamp .3s ease-out; } html.motion .spoken .card { animation: speak .45s ease-out; }
+html.motion .fresh .card { animation: stamp .3s ease-out; } html.motion .round.spoken { animation: speak .45s ease-out; } html.motion .spoken .card { animation: speak .45s ease-out; }
 html.motion:not(.hc) .btn.btn.scan-hi:not(.scan-paused) { animation: breathe 1.8s ease-in-out infinite; }
 html.motion .btn:active { transform: translateY(3px); }
 @media (forced-colors: active) { .btn, .card, .lane { border: 2px solid; } .scan-hi { outline: 6px solid Highlight; } .next .card { border-width: 5px; } }

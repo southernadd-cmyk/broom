@@ -6,6 +6,11 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const WORDS = ['fetch', 'pour', 'left', 'right', 'stop'];
+  // Two rules that only some rooms have:
+  // room.loop: there is no Stop. At the end of each round the brooms rest if every tub is exactly full.
+  // lane.mirror: this broom hears Left as Right, and Right as Left.
+  const wordsFor = room => room.loop ? WORDS.filter(w => w !== 'stop') : WORDS;
+  const heard = (lane, word) => !lane.mirror ? word : word === 'left' ? 'right' : word === 'right' ? 'left' : word;
 
   // 'W+T2 . T1' -> [{well, tub}]: W is a well, T2 is a tub that needs two buckets, . is an empty tile.
   function parseLane(text) {
@@ -67,11 +72,12 @@
   function step(room, spell, state) {
     if (state.outcome) return { state, word: null, events: [] };
     const word = spell[state.pointer];
-    const done = room.lanes.map((l, i) => act(l, state.brooms[i], word));
+    const done = room.lanes.map((l, i) => act(l, state.brooms[i], heard(l, word)));
     const next = { brooms: done.map(d => d.broom), pointer: state.pointer, outcome: null };
     const events = done.map(d => d.event);
     if (word === 'stop') next.outcome = shortfall(room, next).length ? 'early' : 'win';
     else if (events.some(e => e.type === 'spill')) next.outcome = 'spill';
+    else if (room.loop && state.pointer === spell.length - 1 && !shortfall(room, next).length) next.outcome = 'win';
     else next.pointer = (state.pointer + 1) % spell.length;
     return { state: next, word, events };
   }
@@ -104,7 +110,7 @@
 
   // room.spell holds the sealed words, with null for each gap the player fills.
   const gaps = room => room.spell.map((w, i) => w === null ? i : -1).filter(i => i >= 0);
-  const validSpell = (room, s) => Array.isArray(s) && s.length === room.spell.length && s.every((w, i) => room.spell[i] === null ? w === null || WORDS.includes(w) : w === room.spell[i]);
+  const validSpell = (room, s) => Array.isArray(s) && s.length === room.spell.length && s.every((w, i) => room.spell[i] === null ? w === null || wordsFor(room).includes(w) : w === room.spell[i]);
 
-  return { WORDS, parseLane, newState, step, shortfall, newTest, stepTest, undoTest, changeWord, atGap, gaps, validSpell };
+  return { WORDS, wordsFor, parseLane, newState, step, shortfall, newTest, stepTest, undoTest, changeWord, atGap, gaps, validSpell };
 });

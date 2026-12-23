@@ -13,6 +13,8 @@
     pantry: { brick: ['#40544f', '#475d56', '#3a4c49', '#4d645b'], mortar: '#263533', panel: '#443024', panelHi: '#664832', floor: ['#3c4446', '#434c4e', '#363d40'], tile: ['#8a9189', '#949b92', '#818880'], banner: ['#1f5a48', '#d9b45a'], air: '#8fb3a8', furniture: ['stove', 'barrel', 'cauldron', 'crate'], wall: ['pots', 'herbs', 'spices', 'torch'] },
     laundry: { brick: ['#465672', '#4d5e7c', '#3f4e69', '#556787'], mortar: '#2a3349', panel: '#3d3340', panelHi: '#5b4c5c', floor: ['#3e4557', '#454d60', '#383f50'], tile: ['#8b93a8', '#959db1', '#828a9f'], banner: ['#274b86', '#cfd6e6'], air: '#8c9fd6', furniture: ['rain', 'basin', 'barrel', 'crate'], wall: ['washing', 'window', 'torch'] },
   };
+  LOOK.loop = { brick: ['#4d4a6e', '#56537a', '#464364', '#5e5b84'], mortar: '#2c2a45', panel: '#3a3350', panelHi: '#5d5480', floor: ['#403d5c', '#474466', '#393654'], tile: ['#908cb0', '#9995ba', '#8783a6'], banner: ['#4a2f7a', '#e0b95a'], air: '#9c98cf', furniture: ['clock', 'telescope', 'globe', 'bookshelf'], wall: ['window', 'candelabra', 'torch'] };
+  LOOK.mirror = { brick: ['#6b4657', '#754e60', '#613e4f', '#7e5769'], mortar: '#402935', panel: '#4a2c3a', panelHi: '#744659', floor: ['#523c4b', '#5a4353', '#493543'], tile: ['#a78b98', '#b0949f', '#9d828f'], banner: ['#1f5f66', '#e8d9a0'], air: '#bfa0b8', furniture: ['basin', 'clock', 'bookshelf', 'barrel'], wall: ['candelabra', 'window', 'torch'] };
   const LETTER = { bristle: 'B', twig: 'T' };
   const FONT = {
     0: '01110 10001 10011 10101 11001 10001 01110', 1: '00100 01100 00100 00100 00100 00100 01110', 2: '01110 10001 00001 00110 01000 10000 11111',
@@ -238,6 +240,8 @@
     if (v.outcome === 'win' && t >= 1) pose.eyes = 'happy'; else if (v.outcome === 'spill' && t > .5) pose.eyes = 'wide'; else if (!moving && time % 5 > 4.85) pose.eyes = 'shut';
     if (moving && pouring && t > .3 && t < .8) { p.r(x + 23, 72, 5, 24, '#2b8be0'); p.r(x + 24, 72, 2, 24, '#d6f3ff'); }
     broom(p, lane.broom, x, y, pose, time);
+    // Two arrows over a broom that hears left and right the other way round.
+    if (lane.mirror) { const bx = Math.round(x) - 20, by = Math.round(y) - 96; p.r(bx - 1, by - 1, 24, 17, OUT); p.r(bx, by, 22, 15, '#6b2fa0'); p.r(bx, by, 22, 1, '#b98be0'); for (const [dy, d] of [[4, 1], [10, -1]]) { p.r(bx + 4, by + dy, 14, 1, '#fff'); for (let i = 0; i < 3; i++) p.r(d > 0 ? bx + 17 - i : bx + 4 + i, by + dy - i, 1, 1 + 2 * i, '#fff'); } }
     if (moving && e.type === 'fill' && t > .4 && t < .75) for (let i = 0; i < 6; i++) { const q = (t - .4) / .35; p.r(tx(now.at) + 21 + (i - 2.5) * 7 * q, 92 - Math.sin(q * Math.PI) * (9 + i % 2 * 5), 2, 2, '#8fd4ff'); }
     if (moving && e.type === 'move') for (const q of [.06, .52]) if (t > q && t < q + .28) p.fade(.5 * (1 - (t - q) / .28), () => { for (const s of [-1, 1]) p.disc(x + s * (14 + (t - q) * 40), FRONT, 4, 2, '#d8cfe0'); });
     if (moving && e.type === 'spill' && t > .42) for (let i = 0; i < 16; i++) { const q = (t - .42) / .58, d = (i - 7.5) * 6; p.r(x + 26 + d * q, 88 - Math.sin(q * Math.PI) * (20 + i % 4 * 9) + q * 44, 3, 3, i % 3 ? '#4db4ff' : '#d6f3ff'); }
@@ -302,6 +306,7 @@
     if (word === 'pour') { p.tipped(18, 21); p.r(7, 13, 5, 14, '#2b8be0'); p.r(8, 14, 1, 12, '#d6f3ff'); p.disc(9, 27, 7, 1, '#2b8be0'); }
     if (word === 'left' || word === 'right') { const q = (x, y, w, h, c) => p.r(word === 'left' ? 30 - x - w : x, y, w, h, c); q(2, 10, 14, 10, OUT); for (let i = 0; i < 13; i++) q(15 + i, 2 + i, 1, 26 - i * 2, OUT); q(4, 12, 12, 6, '#2f9e58'); for (let i = 0; i < 10; i++) q(16 + i, 5 + i, 1, 20 - i * 2, '#2f9e58'); q(4, 12, 13, 2, '#7fe0a0'); }
     if (word === 'stop') { for (let i = 0; i < 28; i++) { const w = i < 8 ? 6 + i : i > 19 ? 6 + 27 - i : 14; p.r(15 - w, 1 + i, w * 2, 1, OUT); if (i > 1 && i < 26) p.r(17 - w, 1 + i, w * 2 - 4, 1, i < 5 ? '#f0707a' : '#c8323e'); } p.r(7, 12, 16, 6, '#fff'); }
+    if (word === 'loop') { p.disc(14, 17, 11, 11, '#f0bd4a'); p.disc(14, 17, 6, 6, '#2c1c4c'); p.r(14, 3, 14, 13, '#2c1c4c'); for (let i = 0; i < 9; i++) p.r(14 + i, i, 1, 18 - i * 2, '#ffe08a'); }
     if (word === 'gap') { p.text('?', 9, 4, '#8a5a12', 3); }
     return icons[word] = art.toDataURL();
   }

@@ -6,9 +6,15 @@
   else root.BroomRooms = factory(root.BroomRules);
 })(typeof self !== 'undefined' ? self : this, function (R) {
   'use strict';
-  const CHAPTERS = { bench: 'The apprentice\'s bench', pantry: 'The potion pantry', laundry: 'The laundry' };
+  // The first three chapters are the story. A chapter with a rule of its own explains it before its first room,
+  // and its rooms are open from the start.
+  const CHAPTERS = {
+    bench: { name: 'The apprentice\'s bench' }, pantry: { name: 'The potion pantry' }, laundry: { name: 'The laundry' },
+    loop: { name: 'Round and round', rule: ['No more Stop', ['There is no Stop in these rooms. The spell goes round and round.', 'At the end of each round, the brooms look at the tubs. If every tub is exactly full, they rest, and you have won. If not, they start another round.']] },
+    mirror: { name: 'Backwards Twig', rule: ['Twig hears it backwards', ['Twig has been standing on its head. It hears Left as Right, and Right as Left.', 'Bristle still hears every word properly. Fetch, Pour and Stop are the same for both.']] },
+  };
   const lane = (broom, tiles, start, full = false) => ({ broom, tiles: R.parseLane(tiles), start, full });
-  const room = (id, chapter, name, spell, bristle, twig, goal, story, hints) => ({ id, chapter, name, spell: spell.split(' ').map(w => w === '?' ? null : w), lanes: [lane('bristle', ...bristle), lane('twig', ...twig)], goal, story, hints });
+  const room = (id, chapter, name, spell, bristle, twig, goal, story, hints) => ({ id, chapter, name, spell: spell.split(' ').map(w => w === '?' ? null : w), lanes: [lane('bristle', ...bristle), { ...lane('twig', ...twig), mirror: chapter === 'mirror' }], goal, story, hints, loop: chapter === 'loop' });
   const ROOMS = [
     room('topped-up', 'bench', 'All topped up?', 'pour ? pour ?', ['W+T2', 1, true], ['T1', 1, true],
       'Bristle\'s tub needs two buckets. Twig\'s needs only one.', 'Both brooms obey every word, and I have forgotten two of them! What stops them?',
@@ -46,6 +52,32 @@
     room('great-flood', 'laundry', 'The great flood', 'fetch ? ? ? ? pour left ? ? stop', ['T1 T1 W', 3], ['W T1', 1],
       'Bristle has two tubs to fill. Twig has one.', 'This is the spell that started it all. The master is watching. No pressure.',
       ['Bristle fills the nearer tub first. Twig must not have water when it meets its full tub.', 'Word 4 is Right. It takes Bristle back to its well.']),
+
+    room('three-words', 'loop', 'Three little words', '? ? ?', ['W+T2 .', 2], ['. . W+T1', 3],
+      'No Stop here. Bristle needs two buckets, and Twig one.', 'Three words, said over and over. Twig is ready to start. Bristle is not!',
+      ['Once its tub is full, Twig must get away from it before the next Pour.', 'The last word is Left. It helps both of them.']),
+    room('take-turns', 'loop', 'Taking turns', '? ? ? ?', ['T1 . W', 1, true], ['W T1', 2],
+      'No Stop here. One bucket for each tub.', 'One of them has water now. The other will be ready next time round.',
+      ['Bristle can pour in round 1, and Twig in round 2.', 'Word 1 is Pour. Word 3 is Fetch, for Twig.']),
+    room('there-and-back', 'loop', 'There and back', '? ? ? ?', ['. W+T2 .', 2], ['W+T1 T1', 1, true],
+      'No Stop here. Two buckets for Bristle, two tubs for Twig.', 'Twig needs to end up somewhere new. How, if the words are always the same?',
+      ['A broom that bumps into a wall does not go as far as one that hops.', 'The last two words are Left, then Right. They bring Bristle home, but not Twig.']),
+    room('never-ending', 'loop', 'The never-ending spell', '? ? ? ? ?', ['T1 W .', 1], ['T3 W', 1, true],
+      'No Stop here. Twig needs three buckets, and Bristle one.', 'Three buckets for Twig! And Bristle must somehow stay out of trouble.',
+      ['In every round, Twig must fetch at its well and pour at its tub.', 'Words 1 and 5 are both Right. Bristle drifts away from its tub.']),
+
+    room('wrong-way', 'mirror', 'The wrong way round', '? ? ? ? stop', ['. W T1', 3], ['W T1 .', 3, true],
+      'One bucket each. Twig goes the wrong way.', 'I said left, Twig. LEFT. Oh, never mind.',
+      ['Twig already has water, and its tub is on its left. So which word does it need?', 'Word 1 is Left, to take Bristle to its well.']),
+    room('mirror-pour', 'mirror', 'One at a time', '? ? ? ? ? stop', ['W+T1 .', 2, true], ['T1 W . .', 2],
+      'One bucket each. Twig goes the wrong way.', 'One comes home as the other goes out. A little dance!',
+      ['Twig can fill its tub first, while Bristle waits by the wall.', 'Word 2 is Right. Twig goes left, and Bristle cannot move.']),
+    room('passing-by', 'mirror', 'Passing by', '? ? ? ? ? stop', ['. T1 . W', 1, true], ['T1 . W', 3],
+      'One bucket each. Twig goes the wrong way.', 'They are walking towards each other. Mind the buckets!',
+      ['Both brooms can get where they need to go with the same word.', 'Words 2 and 4 are both Right.']),
+    room('upside-down', 'mirror', 'Upside down', '? ? ? ? ? ? stop', ['. W+T1 . .', 4], ['W T1 . .', 3, true],
+      'One bucket each. Twig goes the wrong way.', 'No sealed words but the last. The master says this one is impossible. He is smiling.',
+      ['Twig can finish its tub before Bristle has even started walking.', 'Word 1 is Right. Bristle bumps the wall, and Twig goes to its tub.']),
   ];
   return { ROOMS, CHAPTERS };
 });
