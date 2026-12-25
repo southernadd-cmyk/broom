@@ -68,7 +68,7 @@
     const item = s.items[s.index];
     if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); item.el.scrollIntoView({ block: 'nearest' }); }
     document.body.classList.toggle('idle', !item);
-    $('scan-status').textContent = item ? item.label : s.parked ? 'Parked. Press Enter to start scanning.' : scan.mode === 'auto' ? 'Scanning' : 'Space to scan';
+    $('scan-status').textContent = item ? item.label : s.parked ? 'Parked. Press your switch to start scanning.' : scan.mode === 'auto' ? 'Scanning' : 'Press your Next switch to scan';
   }
 
   // ── Showing a screen ──────────────────────────────────────
@@ -337,10 +337,10 @@
     ['The words', ['Fetch fills an empty bucket at a well. Left and Right hop one tile, or stay put at the end of the lane.', 'Pour empties a full bucket into a tub. With no tub there, the broom keeps its water. If the tub is already full, it spills.']],
     ['Winning', ['Stop when every tub is exactly full. Water left in a bucket is fine.', 'If it goes wrong, choose Continue. The brooms go back to the start, your spell is kept, and you can change a word. Step says one word at a time. There is no time limit.']],
     ['New rules', ['Round and round: there is no Stop. At the end of each round, the brooms rest if every tub is exactly full. If not, they go round again.', 'Backwards Twig: Twig hears Left as Right, and Right as Left. Bristle hears every word properly.']],
-    ['Your switches', ['One switch: the highlight moves by itself, and Enter chooses. Space pauses it, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses. Hold Space to go backwards.']],
+    ['Your switches', ['The highlight moves by itself. Wait for your choice, then press your switch.', 'Press your Next switch to move the highlight. Press your Select switch to choose. Hold your Next switch to go backwards.']],
   ];
   function showHow(page, turned = false) {
-    const [title, paras] = HOW[page], next = (page + 1) % HOW.length, read = title + '. ' + paras.join(' '); pageDry = false;
+    const [title, instructions] = HOW[page], paras = title === 'Your switches' ? [instructions[scan.mode === 'auto' ? 0 : 1]] : instructions, next = (page + 1) % HOW.length, read = title + '. ' + paras.join(' '); pageDry = false;
     show({ title: 'How to play: ' + title, paragraphs: [...paras, { note: 'Page ' + (page + 1) + ' of ' + HOW.length }], keepId: turned ? 'next' : null, say: read, choices: [
       { id: 'next', label: 'Next page: ' + HOW[next][0], act: () => showHow(next, true) }, { id: 'read', label: 'Read this page', act: () => speakHeld(read) }, { id: 'back', label: 'Back', act: () => showMain('how') },
     ] });
@@ -355,7 +355,7 @@
     show({ title: 'Settings', wide: true, redraw: keepId !== null, keepId, say: say ?? 'Settings', paragraphs: hub.embedded ? [{ note: 'Auto scan, scan speed, speech and voice are shared with the hub.' }] : [], choices: [
       { id: 'auto', label: 'Auto scan: ' + (scan.mode === 'auto' ? 'On, one switch' : 'Off, two switches'), act: () => {
         scan.mode = scan.mode === 'auto' ? 'manual' : 'auto'; hub.tellScan({ autoScan: scan.mode === 'auto' }); scanner.prefsChanged();
-        again('auto', scan.mode === 'auto' ? 'Auto scan on. The highlight moves by itself; Enter chooses.' : 'Auto scan off. Space moves the highlight; Enter chooses.');
+        again('auto', scan.mode === 'auto' ? 'Auto scan on. Wait for your choice to be highlighted, then press your switch.' : 'Auto scan off. Next switch moves the highlight; Select switch chooses.');
       } },
       { id: 'speed', label: 'Scan speed: ' + plural(secs), act: () => { const n = secs % 5 + 1; scan.interval = n * 1000; hub.tellScan({ scanInterval: scan.interval }); again('speed', 'Scan speed ' + plural(n)); } },
       { id: 'tts', label: 'Speech: ' + onOff(voice.enabled), act: () => { voice.enabled = !voice.enabled; if (!voice.enabled) speech.cancel(); hub.tellVoice({ ttsEnabled: voice.enabled }); again('tts', 'Speech ' + onOff(voice.enabled)); } },
