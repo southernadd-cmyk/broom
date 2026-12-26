@@ -7,7 +7,7 @@ const { createScanner, defaultPrefs } = require('../js/scan-core.js');
 function rig(prefs = {}, { speechMs = 0 } = {}) {
   let now = 0, nextId = 1;
   const timers = new Map();
-  const P = Object.assign(defaultPrefs(), prefs);
+  const P = Object.assign(defaultPrefs(), { mode: 'manual' }, prefs); // two-switch unless a test asks for auto
   const spoken = [], said = [], chosen = [];
   let pendingSpeech = [];
   const env = {
@@ -39,6 +39,8 @@ function rig(prefs = {}, { speechMs = 0 } = {}) {
   const press = (code, holdMs = 50) => { s.keyDown(code); tick(holdMs); s.keyUp(code); tick(60); };
   return { s, P, tick, items, press, spoken, said, chosen, get now() { return now; } };
 }
+
+test('first run defaults to auto scan for one switch', () => { assert.equal(defaultPrefs().mode, 'auto'); });
 
 test('a new screen opens at the blank stop; Enter there does nothing', () => {
   const r = rig();
