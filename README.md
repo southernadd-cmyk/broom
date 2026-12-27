@@ -25,3 +25,7 @@ Add it to `js/rooms.js` and its spell to `tests/solutions.cjs`, then run `npm ru
 A spell with Stop anywhere in it always ends on its first pass. So the loop back to word 1 can flood a room, but it can never be part of a winning spell.
 
 See [CREDITS.md](CREDITS.md) for credits.
+
+## Licence
+
+The [MIT licence](LICENSE) covers this game's own source code only. The pictures of the master (CC BY-SA 3.0) and the apprentice (CC BY 3.0), the other pictures and the font keep their own licences: see [CREDITS.md](CREDITS.md).
