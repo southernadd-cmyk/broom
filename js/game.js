@@ -104,13 +104,10 @@
       scanner.open(items, { keepId: spec.keepId ?? null, say: spec.say ?? null });
     }
   }
-  let calm = 0;
   function item(b, c) {
-    const act = () => {
-      // Just after a run ends, a press meant for Pause must not choose something new.
-      if (performance.now() < calm) { scanner.update(scanner.state.items); return; }
-      scanner.stop(); scanner.release(); c.act();
-    };
+    // A press that began before this screen appeared belongs to the screen before it, so the scanner
+    // ignores it: a press meant for Pause cannot choose something new. A fresh press always works.
+    const act = () => { scanner.stop(); scanner.release(); c.act(); };
     b.addEventListener('click', act);
     return { id: c.id, label: c.label, speak: c.speak, disabled: c.disabled, el: b, activate: act };
   }
@@ -239,7 +236,6 @@
       const spell = play.test.spell; play.test = R.newTest(play.room, spell); play.anim = null;
       showRoom({ keepId: 'slot' + slot, say: 'Back to the start. Word ' + (slot + 1) + ', ' + W.LABEL[spell[slot]] + '.', line: { who: 'apprentice', mood: 'worried', text: 'Last time: ' + line.text.replace(' My floor!', '') } });
     } }] });
-    calm = performance.now() + 450;
   }
   function ended() {
     const t = play.test, line = W.outcome(t), end = t.state.outcome;
@@ -273,7 +269,7 @@
     };
     setTimeout(go, 350);
   }
-  function stopRun(then) { play.running = false; then(); calm = performance.now() + 450; }
+  function stopRun(then) { play.running = false; then(); }
   function undoStep() {
     play.anim = null; R.undoTest(play.test);
     const more = play.test.past.length > 0; showRoom({ keepId: more ? 'undo' : 'step', redraw: true, say: 'Step undone.' + (more ? '' : ' Back at the start.') });
