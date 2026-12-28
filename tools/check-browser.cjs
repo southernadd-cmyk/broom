@@ -53,6 +53,16 @@ const jobs = {
     await wait('4 Fetch'); await wait('Stop'); await wait('Run'); await ran(p);
     ok(/It worked/.test(await status(p)), 'room 1 is won with one switch'); await p.waitForFunction(() => document.querySelector('.scan-hi')?.innerText.trim() === 'Next room', null, { timeout: 15000 });
   },
+  async 'one switch: Space alone chooses, on every screen'(b) {
+    const p = await open(b, { prefs: { ...quiet, scan: { mode: 'auto', interval: 1000 } } });
+    const wait = async start => { await p.waitForFunction(s => { const e = document.querySelector('.scan-hi'); return e && e.innerText.replace(/\s+/g, ' ').trim().startsWith(s); }, start, { timeout: 20000 }); await tap(p, 'Space'); };
+    await wait('Play'); await wait('2 Gap'); await wait('Fetch'); await wait('Fetch'); ok(await lit(p) === 'Run', 'Run is lit when the gaps are full'); await wait('Run'); await ran(p);
+    ok(/made Bristle spill/.test(await status(p)), 'one switch, one key: the whole room is played with Space');
+    await wait('Continue'); ok(await lit(p) === '4 Fetch', 'Space leaves a lost room, with the word that ended it lit');
+    await wait('4 Fetch'); await wait('Stop'); await wait('Run'); await ran(p);
+    ok(/It worked/.test(await status(p)), 'and the room is won'); await wait('Next room');
+    ok((await title(p)).startsWith('Room 2'), 'Space goes on to the next room, got ' + await title(p));
+  },
   async 'moving brooms ignore extra steps, and nothing happens by itself'(b) {
     const p = await open(b, { motion: 'no-preference', progress: solved(3, FULL), prefs: { ...quiet, scan: { mode: 'auto', interval: 1000 } } });
     const together = (...names) => p.evaluate(names => { for (const n of names) [...document.querySelectorAll('button')].find(b => b.innerText.trim().startsWith(n)).click(); return Number(document.querySelector('.next .no')?.textContent); }, names);   // with no time between them
@@ -70,8 +80,10 @@ const jobs = {
     const p = await open(b, { motion: 'no-preference', progress: solved(3, FULL) }); await click(p, 'Continue'); ok(await lit(p) === 'Run', 'a full spell opens on Run');
     await tap(p, 'Enter'); ok(await lit(p) === 'Pause', 'Pause is lit during a run'); await p.waitForFunction(() => document.querySelector('.next .no').textContent === '3', null, { polling: 30 }); await tap(p, 'Enter'); const at = await next(p); ok(at === 3, 'paused after two words, got ' + at);
     await p.waitForTimeout(1500); ok(await next(p) === at, 'and stays paused'); await click(p, 'Run'); await click(p, 'Pause'); await click(p, 'Run'); const from = Date.now(); await p.waitForFunction(() => document.querySelector('.next .no').textContent === '6', null, { polling: 30 }); ok(Date.now() - from > 1900, 'starting again does not run twice as fast');
-    await p.waitForFunction(() => document.querySelector('#choices').textContent.startsWith('Next')); await tap(p, 'Enter'); ok(await title(p) === 'Room solved!', 'a press meant for Pause does not leave the room');
-    await p.waitForTimeout(500); await tap(p, 'Enter'); ok((await title(p)).startsWith('Room 5'), 'the next press does');
+    await p.keyboard.down('Enter');   // pressed while the run is still going: meant for Pause
+    await p.waitForFunction(() => document.querySelector('#choices').textContent.startsWith('Next'));
+    await p.keyboard.up('Enter'); ok(await title(p) === 'Room solved!', 'a press begun before the win screen appeared does not choose on it');
+    await p.waitForTimeout(120); await tap(p, 'Enter'); ok((await title(p)).startsWith('Room 5'), 'a fresh press goes on at once');
     await click(p, 'Menu'); await click(p, 'Back to'); await click(p, 'Run'); await p.waitForTimeout(500); await p.reload(); ok(await p.waitForSelector('.btn') && (await p.innerText('#choices')).includes('Continue: room 5'), 'leaving in the middle of a run is safe');
   },
   async 'failed tests, saves and going back'(b) {
@@ -94,7 +106,7 @@ const jobs = {
   },
   async 'new rules are explained once, and rooms that loop can fail in their own ways'(b) {
     const some = [...ROOMS.slice(0, 18), ...ROOMS.slice(22, 24), ...ROOMS.slice(28, 30), ...ROOMS.slice(34, 36)].map(r => r.id);
-    const p = await open(b, { progress: { version: 1, rules: [], done: some, current: null, spells: {} } }); await choose(p, 'Choose a room'); await choose(p, 'Round and round'); await choose(p, '19.');
+    const p = await open(b, { progress: { version: 1, rules: [], done: some, current: null, spells: {} }, prefs: { ...quiet, scan: { mode: 'manual' } } }); await choose(p, 'Choose a room'); await choose(p, 'Round and round'); await choose(p, '19.');
     ok(await title(p) === 'No more Stop' && await lit(p) === 'Start', 'the rule comes first'); await tap(p, 'Enter'); ok((await title(p)).startsWith('Room 19'), 'then the room');
     await tap(p, 'Enter'); ok(!(await p.innerText('#choices')).includes('Stop'), 'there is no Stop to choose'); for (const w of ['Left', 'Left', 'Left']) await click(p, w); await click(p, 'Run'); await ran(p);
     ok(await title(p) === 'They will never rest!' && /round in circles/.test(await status(p)), 'a spell that gets nowhere is noticed'); await click(p, 'Continue'); ok(await lit(p) === '1 Left', 'and leads back to the first word');
@@ -129,7 +141,7 @@ await check('title'); await click(p, 'Continue'); await check('room'); await cli
 };
 // The rooms in four parts, to run side by side. Every word is chosen by scanning, then Run plays them.
 for (const [first, end] of [[0, 4], [4, 8], [8, 12], [12, 16], [16, 20], [20, 25], [25, 30], [30, 34], [34, 38], [38, 42]]) jobs[`two switches solve rooms ${first + 1} to ${end}`] = async b => {
-  const p = await open(b, { progress: first ? solved(first) : undefined });
+  const p = await open(b, { progress: first ? solved(first) : undefined, prefs: { ...quiet, scan: { mode: 'manual' } } });   // two switches: Next steps, Select chooses
   await choose(p, first ? 'Continue' : 'Play');
   for (let i = first; i < end; i++) {
     const room = ROOMS[i], start = p.presses, want = FULL[room.id], gaps = R.gaps(room);
