@@ -148,9 +148,44 @@ test('auto park parks after the chosen number of full loops', () => {
   assert.equal(r.s.state.parked, true);
 });
 
-test('the brake freezes on press, a short release stays paused, a second tap resumes after a full interval', () => {
+test('one switch: Space freezes the highlight on the press and chooses on the release', () => {
   const r = rig({ mode: 'auto', interval: 1000, brake: true });
   r.s.open(r.items(3));
+  r.tick(1000); assert.equal(r.s.state.index, 0);
+  r.s.keyDown('Space');
+  assert.equal(r.s.state.braked, true, 'frozen on keydown, where the player saw the highlight');
+  r.tick(3000);
+  assert.equal(r.s.state.index, 0, 'it does not move while the switch is held');
+  r.s.keyUp('Space');
+  assert.deepEqual(r.chosen, ['c0'], 'the release chooses it');
+});
+
+test('one switch: Space chooses on a results screen too, without Enter', () => {
+  const r = rig({ mode: 'auto', interval: 2000, brake: true });
+  r.s.open(r.items(1), { keepId: 'c0' });
+  r.press('Space');
+  assert.deepEqual(r.chosen, ['c0'], 'a one-switch player can leave a won or lost room');
+});
+
+test('one switch: Space chooses until the select switch has been used, then it pauses', () => {
+  const r = rig({ mode: 'auto', interval: 1000, brake: true });
+  r.s.open(r.items(3));
+  r.tick(1000);
+  r.press('Space');
+  assert.deepEqual(r.chosen, ['c0'], 'only one switch so far: Space chooses');
+  r.s.open(r.items(3));
+  r.press('Enter');
+  assert.deepEqual(r.chosen, ['c0'], 'the second switch, on the blank stop: nothing chosen');
+  r.tick(1000);
+  r.press('Space');
+  assert.deepEqual(r.chosen, ['c0'], 'now Space is the pause switch, and chooses nothing');
+  assert.equal(r.s.state.braked, true);
+});
+
+test('brake: with two switches a short release stays paused, and a second tap resumes after a full interval', () => {
+  const r = rig({ mode: 'auto', interval: 1000, brake: true });
+  r.s.open(r.items(3));
+  r.press('Enter');
   r.tick(1000); assert.equal(r.s.state.index, 0);
   r.s.keyDown('Space');
   assert.equal(r.s.state.braked, true, 'frozen on keydown');
@@ -159,11 +194,8 @@ test('the brake freezes on press, a short release stays paused, a second tap res
   assert.equal(r.s.state.index, 0, 'a short release stays paused');
   r.press('Enter');
   assert.deepEqual(r.chosen, ['c0'], 'Enter still chooses while paused');
-});
-
-test('brake: a second tap resumes, after a full interval', () => {
-  const r = rig({ mode: 'auto', interval: 1000, brake: true });
   r.s.open(r.items(3));
+  r.press('Enter');
   r.tick(1000);
   r.press('Space', 100);
   r.press('Space', 100);
@@ -172,29 +204,55 @@ test('brake: a second tap resumes, after a full interval', () => {
   r.tick(200); assert.equal(r.s.state.index, 1);
 });
 
-test('brake: releasing a long hold resumes', () => {
+test('brake: with two switches, releasing a long hold resumes', () => {
   const r = rig({ mode: 'auto', interval: 1000, brake: true });
   r.s.open(r.items(3));
+  r.press('Enter');
   r.tick(1000);
   r.press('Space', 1000);
   assert.equal(r.s.state.braked, false);
 });
 
-test('brake: Space on the blank stop or while parked does nothing', () => {
+test('any switch resumes a parked scan at the first choice, without choosing', () => {
+  const r = rig({ mode: 'auto', interval: 1000, parking: 'chosen' });
+  r.s.open(r.items(2));
+  assert.equal(r.s.state.parked, true, 'a new menu opens parked');
+  r.press('Space');
+  assert.equal(r.s.state.parked, false);
+  assert.equal(r.s.state.index, 0);
+  assert.deepEqual(r.chosen, []);
+  r.tick(1000); assert.equal(r.s.state.index, 1, 'and the scan carries on');
+});
+
+test('Space on the blank stop chooses nothing, and leaves the scan running', () => {
   const r = rig({ mode: 'auto', interval: 1000, brake: true });
   r.s.open(r.items(2));
   r.press('Space');
-  assert.equal(r.s.state.braked, false);
   assert.equal(r.s.state.index, -1);
+  assert.equal(r.s.state.braked, false);
+  assert.deepEqual(r.chosen, []);
+  r.tick(1000); assert.equal(r.s.state.index, 0);
 });
 
-test('brake off: Space does nothing in auto scan', () => {
+test('one switch: Space chooses with the brake off, as the hub sends it in one-switch mode', () => {
   const r = rig({ mode: 'auto', interval: 1000, brake: false });
   r.s.open(r.items(2));
   r.tick(1000);
   r.press('Space');
-  assert.equal(r.s.state.braked, false);
-  assert.equal(r.s.state.index, 0);
+  assert.deepEqual(r.chosen, ['c0']);
+});
+
+test('a press that began before the screen appeared is ignored, and a fresh press acts at once', () => {
+  const r = rig({ mode: 'auto', interval: 2000 });
+  r.s.open(r.items(2));
+  r.s.keyDown('Enter');                     // pressed on the screen before: meant for Pause
+  r.tick(120);
+  r.s.open(r.items(2), { keepId: 'c1' });   // the next screen appears while it is still held
+  r.tick(100); r.s.keyUp('Enter');
+  assert.deepEqual(r.chosen, [], 'the press belonged to the screen before');
+  r.tick(200);
+  r.press('Enter');
+  assert.deepEqual(r.chosen, ['c1'], 'a fresh press chooses straight away, with no wait');
 });
 
 test('wait for speech: the next step waits for the label, then a full interval', () => {

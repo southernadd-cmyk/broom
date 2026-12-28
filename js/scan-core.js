@@ -6,9 +6,13 @@
 //   Enter does nothing there.
 // - Choices act when the switch is released, never on the press.
 // - Two switches: a Space release steps forward; holding Space steps backwards once per scan interval.
-// - One switch (Auto Scan): the highlight moves by itself and Enter chooses. Space is the brake: it
-//   freezes the scan the moment it goes down. A short release stays paused; a second tap, or releasing
-//   a long hold, resumes after a full interval.
+// - One switch (Auto Scan): the highlight moves by itself and either switch chooses. Space freezes the
+//   scan the moment it goes down and chooses when it comes up. Only once the select switch has been
+//   used, which shows a second switch is there, does Space become the pause switch: a short release
+//   stays paused, and a second tap, or releasing a long hold, resumes after a full interval. Any
+//   switch resumes a parked scan without choosing. (switch hub accessibility.md §2, as Nightingale does.)
+// - A press that began before the screen it ends on appeared belongs to the screen before: it is
+//   ignored, so a press meant for Pause can never choose something on the screen that follows.
 // - Parking: Off, Park when chosen (Enter on the blank parks), or Auto park after 1, 2 or 3 full
 //   loops. While parked, Enter starts the scan at the first choice without choosing it. With Auto Scan
 //   and parking on, every new screen opens parked, silently.
@@ -40,9 +44,10 @@
   //   isHidden()  true while the page is hidden
   function createScanner(opts) {
     const P = opts.prefs;
-    const st = { items: [], index: -1, parked: false, braked: false, loops: 0, waiting: false, hold: false };
+    const st = { items: [], index: -1, parked: false, braked: false, loops: 0, waiting: false, hold: false, openedAt: 0 };
     let timer = null, ticket = 0, reverseTimer = null;
     let space = null, enter = null;            // the press each key is in, or null
+    let selectSeen = false;                    // the select switch has been used: a second switch is there
     const lastAccepted = { Space: -Infinity, Enter: -Infinity }; // each key has its own cooldown
 
     const interval = () => (INTERVALS.includes(P.interval) ? P.interval : 2000);
@@ -87,7 +92,7 @@
     // that opened the screen it goes back to). With Auto Scan and parking on, it opens parked, silently.
     function open(items, { keepId = null, say = null } = {}) {
       st.items = usable(items);
-      st.loops = 0; st.braked = false; st.waiting = false;
+      st.loops = 0; st.braked = false; st.waiting = false; st.openedAt = opts.now();
       const kept = keepId === null ? -1 : st.items.findIndex(it => it.id === keepId);
       st.index = kept;
       st.parked = kept < 0 && st.items.length > 0 && auto() && P.parking !== 'off';
@@ -128,15 +133,20 @@
       show();
     }
     function select() {
-      if (st.parked) { st.parked = false; st.loops = 0; st.index = 0; show(); return; }
+      if (st.parked) { st.parked = false; st.loops = 0; st.index = 0; st.braked = false; show(); return; }
       const item = st.items[st.index];
       if (!item) {
-        if (auto() && P.parking === 'chosen' && st.items.length) park(true);
+        // The blank stop. Parking on turns a pause switch's press into Park; otherwise nothing is
+        // chosen and the scan carries on, so a Space that chose nothing does not leave it stopped.
+        st.braked = false;
+        if (auto() && P.parking === 'chosen' && st.items.length) park(true); else { render(); schedule(); }
         return;
       }
       ticket++; stop(); st.braked = false; st.waiting = false;
       item.activate();
     }
+    // A press that began before this screen appeared was meant for the screen before it.
+    const fresh = press => !press || press.at >= st.openedAt;
     function resume() { st.braked = false; render(); schedule(); }
 
     function clearKeys() {
@@ -152,14 +162,20 @@
       const now = opts.now();
       const accepted = now - lastAccepted[code] >= (Number(P.filter) || 0);
       const press = { at: now, rejected: !accepted };
-      if (code === 'Enter') { enter = press; if (accepted) lastAccepted.Enter = now; return true; }
+      if (code === 'Enter') { enter = press; if (accepted) { lastAccepted.Enter = now; selectSeen = true; } return true; }
       space = press;
       if (!accepted) return true;
       lastAccepted.Space = now;
       if (auto()) {
-        if (!P.brake || st.index < 0 || st.parked || !st.items.length) { press.consume = true; return true; }
+        // Any switch resumes a parked scan, at the first choice, without choosing anything.
+        if (st.parked) { press.consume = true; st.parked = false; st.loops = 0; st.index = 0; show(); return true; }
+        if (!st.items.length || st.index < 0) { press.consume = true; return true; }
         if (st.braked) { press.resume = true; return true; }
+        // One switch must always be able to choose with it. Space pauses only once the select switch
+        // has been used, which shows the player has two switches. Until then Space is the one switch:
+        // the press freezes the highlight where the player saw it, and the release chooses.
         st.braked = true; stop(); render();
+        if (!(P.brake && selectSeen)) press.select = true;
         return true;
       }
       press.reversed = false;
@@ -180,7 +196,7 @@
         const press = enter; enter = null;
         if (!press || press.rejected) return true;
         lastAccepted.Enter = now;
-        select();
+        if (fresh(press)) select();
         return true;
       }
       const press = space; space = null;
@@ -188,6 +204,7 @@
       if (!press || press.rejected) return true;
       lastAccepted.Space = now;
       if (auto()) {
+        if (press.select) { if (fresh(press)) select(); else resume(); return true; }
         if (!press.consume && (press.resume || now - press.at >= HOLD_MS)) resume();
         return true;
       }
