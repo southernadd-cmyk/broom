@@ -197,3 +197,127 @@ html.motion .fresh .card { animation: stamp .3s ease-out; } html.motion .round.s
 html.motion:not(.hc) .btn.btn.scan-hi:not(.scan-paused) { animation: breathe 1.8s ease-in-out infinite; }
 html.motion .btn:active { transform: translateY(3px); }
 @media (forced-colors: active) { .btn, .card, .lane { border: 2px solid; } .scan-hi { outline: 6px solid Highlight; } .next .card { border-width: 5px; } }
+
+/* ── The enchanted workbench ───────────────────────────────────
+   Keep both original pixel-art stages, their bucket/tub numbers and
+   accessible descriptions. The lower interface is now a single magical
+   lectern: an apprentice's note, a rack of ordered spell tiles and a set
+   of physical word tokens/tools. No new scan stops or engine state. */
+html:not(.hc) body.room #screen { position:relative; isolation:isolate; }
+html:not(.hc) body.room #strip { position:relative; isolation:isolate; }
+html:not(.hc) body.room #strip::before {
+  content:""; position:absolute; z-index:-1; pointer-events:none;
+  inset:16px 10px 1px; background:#21151a var(--tx-slate) 0 0 / 128px;
+  border:2px solid #9a723e;
+  box-shadow:inset 0 3px #120a10,0 3px #160b0b,0 0 0 2px #1c100d;
+}
+/* Actual ordered tile faces retain the sealed/gap and next/choose markers.
+   The brass no longer surrounds every command with another giant frame. */
+html:not(.hc) body.room #strip .gap .card {
+  background:#f2e4b8 var(--tx-paper) 0 0 / 128px;
+  border-image-source:var(--fr-thin); box-shadow:inset 0 -4px #c5a76e;
+}
+html:not(.hc) body.room #strip .sealed .card { box-shadow:inset 0 -3px #2a2128; }
+html:not(.hc) body.room #strip .card.scan-hi { transform:none; }
+html.motion:not(.hc) body.room .btn.btn.scan-hi:not(.scan-paused) { animation:none; }
+html:not(.hc) body.room #choices {
+  position:relative; isolation:isolate;
+  background:#352317 var(--tx-desk) 0 0 / 192px;
+  border-top:2px solid #a67936; box-shadow:inset 0 2px #51351e;
+}
+html:not(.hc) body.room #choices .btn {
+  background:#34251e var(--tx-slate) 0 0 / 128px;
+  border-image-source:var(--fr-iron); text-shadow:none;
+}
+html:not(.hc) body.room #choices .btn.main {
+  background:#205137 var(--tx-green) 0 0 / 192px;
+  border-image-source:var(--fr-brass);
+}
+html:not(.hc) body.room #choices.words .btn:not([data-action="back"]) {
+  background:#f2e4b8 var(--tx-paper) 0 0 / 128px;
+  color:#2a1a10; text-shadow:none;
+  border-image-source:var(--fr-thin);
+  box-shadow:inset 0 -5px var(--rune-edge,#9a723e);
+}
+html:not(.hc) body.room #choices.words .btn[data-action="fetch"],
+html:not(.hc) body.room #choices.words .btn[data-action="pour"] { --rune-edge:#245a9f; }
+html:not(.hc) body.room #choices.words .btn[data-action="left"],
+html:not(.hc) body.room #choices.words .btn[data-action="right"] { --rune-edge:#256449; }
+html:not(.hc) body.room #choices.words .btn[data-action="stop"] { --rune-edge:#9d2947; }
+html:not(.hc) body.room #choices.words .btn img {
+  background:transparent; box-shadow:none; padding:0;
+  filter:drop-shadow(1px 1px #241a1280);
+}
+html:not(.hc) body.room #choices .btn.scan-hi { border-image-source:var(--fr-gold); }
+html:not(.hc) body.room #strip .card.scan-hi { border-image-source:var(--fr-gold); }
+/* Roomy desktop: the two brooms occupy the stage for almost the whole
+   upper window, the apprentice has a readable note beneath the left,
+   and one horizontal sequence lies directly above the choice rack.
+   The original ordered list stays before the command buttons in the DOM. */
+@media (min-width:1200px) and (min-height:690px) {
+  html:not(.hc):not(.large-text) body.room #screen {
+    display:grid; grid-template:"head head" auto "lanes lanes" minmax(120px,1fr) "say strip" auto "say choices" auto / minmax(220px,24%) minmax(0,1fr);
+    align-items:stretch; column-gap:12px;
+  }
+  html:not(.hc):not(.large-text) body.room #head { grid-area:head; }
+  html:not(.hc):not(.large-text) body.room #lanes { grid-area:lanes; }
+  html:not(.hc):not(.large-text) body.room #say {
+    grid-area:say; align-self:stretch; min-width:0; flex-direction:column;
+    align-items:flex-start; justify-content:center; padding:13px 14px 15px 19px; gap:9px;
+    background:#3b241b var(--tx-wood) 0 0 / 192px;
+    border-right:3px solid #ad7b38; box-shadow:inset -4px 0 #27170f;
+  }
+  html:not(.hc):not(.large-text) body.room #say #face { width:52px; height:51px; margin-left:5px; }
+  html:not(.hc):not(.large-text) body.room #status { width:100%; padding:.45em .65em; font-size:.94rem; line-height:1.3; overflow-wrap:anywhere; }
+  html:not(.hc):not(.large-text) body.room #status::before {
+    left:22px; top:-12px; border:7px solid transparent; border-top:0; border-bottom:12px solid #f2e4b8;
+  }
+  html:not(.hc):not(.large-text) body.room #strip { grid-area:strip; align-self:stretch; min-width:0; padding:22px 19px 6px 7px; gap:10px; }
+  html:not(.hc):not(.large-text) body.room #strip.short { justify-self:center; width:min(100%,calc(var(--n) * 165px)); }
+  html:not(.hc):not(.large-text) body.room #strip .card { min-height:76px; }
+  html:not(.hc):not(.large-text) body.room #strip.long { gap:7px; }
+  html:not(.hc):not(.large-text) body.room #strip.long .card b { font-size:.9rem; }
+  html:not(.hc):not(.large-text) body.room #choices {
+    grid-area:choices; gap:12px; margin-right:8px; padding:8px 12px 14px 8px;
+    border-top:2px solid #987032;
+  }
+  html:not(.hc):not(.large-text) body.room #choices .btn { min-height:60px; }
+  html:not(.hc):not(.large-text) body.room #choices.words .btn {
+    flex-direction:column; gap:2px; font-size:1.02rem; padding:4px 3px;
+  }
+  html:not(.hc):not(.large-text) body.room #choices.words .btn img { width:28px;height:28px; }
+}
+/* A compact viewport retains the established stacked layout and controls. */
+@media(max-width:759px),(max-height:560px) {
+  html:not(.hc) body.room #strip::before { inset:12px 5px -2px; }
+  html:not(.hc) body.room #choices { border-top:1px solid #987032; }
+}
+@media(forced-colors:active){
+  html body.room #strip::before { display:none; }
+  html:not(.hc) body.room #choices .btn.scan-hi {
+    forced-color-adjust:none; color:HighlightText; background:Highlight; outline:3px solid HighlightText; outline-offset:-3px; box-shadow:none;
+  }
+}
+/* Explicitly restore the real scan ring above the carved tile's inset
+   shadow; the selected word must never look merely a little brighter. */
+html:not(.hc) body.room #choices .btn.btn.scan-hi,
+html:not(.hc) body.room #choices.words .btn:not([data-action="back"]).scan-hi,
+html:not(.hc) body.room #strip .card.card.scan-hi {
+  box-shadow:0 0 0 5px var(--highlight),0 0 0 7px var(--out);
+  outline:none;z-index:2;
+}
+html:not(.hc) body.room #choices .btn.btn.scan-hi.scan-paused,
+html:not(.hc) body.room #choices.words .btn:not([data-action="back"]).scan-hi.scan-paused,
+html:not(.hc) body.room #strip .card.card.scan-hi.scan-paused {
+  box-shadow:0 0 0 4px var(--highlight),0 0 0 7px var(--out),0 0 0 11px var(--highlight);
+}
+@media (min-width:1200px) and (min-height:690px) {
+  html:not(.hc):not(.large-text) body.room #choices .btn { min-height:4.2rem; }
+}
+@media(forced-colors:active) {
+  html:not(.hc) body.room #choices .btn.btn.scan-hi,
+  html:not(.hc) body.room #choices.words .btn:not([data-action="back"]).scan-hi,
+  html:not(.hc) body.room #strip .card.card.scan-hi {
+    forced-color-adjust:none; color:HighlightText; background:Highlight; outline:3px solid HighlightText; outline-offset:-3px; box-shadow:none;
+  }
+}

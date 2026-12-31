@@ -36,6 +36,43 @@ const strip = p => p.evaluate(() => [...document.querySelectorAll('#strip b')].m
 const ran = async p => { await p.waitForFunction(() => !document.querySelector('#choices').textContent.startsWith('Pause'), null, { timeout: 40000 }); await p.waitForTimeout(500); };
 
 const jobs = {
+  async 'workshop lectern preserves choices and board'(b) {
+    for (const size of [[1366,768],[1280,720],[853,426],[390,844],[320,568]]) {
+      const p = await open(b,{size,prefs:{...quiet,scan:{mode:'manual'}}});
+      await choose(p,'Play');
+      const layout = () => p.evaluate(() => {
+        const rect=id=>document.getElementById(id).getBoundingClientRect().toJSON(),
+          ids=['head','lanes','say','strip','choices'], boxes=Object.fromEntries(ids.map(id=>[id,rect(id)]));
+        const overlaps=[];
+        for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){
+          const a=boxes[ids[i]],b=boxes[ids[j]];
+          if(a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1)overlaps.push(ids[i]+'/'+ids[j]);
+        }
+        return {boxes,overlaps,actions:[...document.querySelectorAll('#choices button')].map(e=>e.dataset.action),gaps:[...document.querySelectorAll('#strip button')].map(e=>e.textContent.trim()),width:document.documentElement.scrollWidth};
+      });
+      const before=await layout(), save=JSON.stringify(await saved(p));
+      ok(before.actions.join(' ')==='run step menu','same three room controls at '+size);
+      ok(before.gaps.length===2,'exactly two editable gaps at '+size);
+      ok(before.overlaps.length===0&&before.width<=size[0]+1,'room fits without overlap at '+size);
+      if(size[0]>=1200){
+        ok(before.boxes.say.right<=before.boxes.strip.left+1,'apprentice note lives beside the spell rack at '+size);
+        ok(before.boxes.lanes.height>size[1]*.5,'the stage owns most of the display at '+size);
+      }
+      await choose(p,'2 Gap');
+      const picker=await layout();
+      ok(picker.actions.join(' ')==='fetch pour left right stop back','original word and Back order at '+size);
+      ok(picker.overlaps.length===0&&picker.width<=size[0]+1,'word rack fits at '+size);
+      ok(JSON.stringify(await saved(p))===save,'opening picker does not change progress at '+size);
+      if(size[0]>=1200)ok(Math.abs(picker.boxes.lanes.height-before.boxes.lanes.height)<=2,'room does not jump on entering picker at '+size);
+      ok(await p.evaluate(()=>getComputedStyle(document.querySelector('.scan-hi')).boxShadow.includes('rgb(255, 210, 63)')),'selected rune has a clear highlight at '+size);
+      await choose(p,'Fetch');await choose(p,'Stop');
+      ok(await strip(p)==='Pour Fetch Pour Stop','rune selection writes the actual spell at '+size);
+      await choose(p,'Step');ok(await next(p)===2,'Step runs only one real word at '+size);
+      await choose(p,'Undo');ok(await next(p)===1,'Undo restores first word at '+size);
+      if(size[0]===1366){await choose(p,'Run');await ran(p);ok(await title(p)==='Room solved!','same puzzle is solved through new lectern');}
+      await p.context().close();
+    }
+  },
   async 'master challenges switch save and return'(b) {
     const campaign = solved(3, FULL), p = await open(b, {progress: campaign, prefs:{ ...quiet, scan:{mode:'manual'} }});
     const original = await saved(p);
@@ -77,7 +114,7 @@ const jobs = {
   },
   async 'the highlight is always plain to see'(b) {
     for (const contrast of [false, true]) {
-      const p = await open(b, { display: { contrast } });
+      const p = await open(b, { display: { contrast }, prefs: { ...quiet, scan: { mode: 'manual' } } });
       const seen = async where => { ok(await p.evaluate(() => { const e = document.querySelector('.scan-hi'); return !!e && getComputedStyle(e).boxShadow.includes('rgb(255, 210, 63)'); }), 'the highlight shows on ' + where + (contrast ? ' in high contrast' : '')); };
       await tap(p, 'Space'); await seen('a menu'); await click(p, 'Play'); await seen('a gap'); await click(p, '2'); await seen('a word'); await click(p, 'Back'); await click(p, 'Step'); await seen('Step'); await click(p, 'Step'); await seen('the gap the spell stopped at'); await click(p, '2'); await click(p, 'Fetch'); await click(p, 'Stop'); await seen('Run'); await click(p, 'Run'); await seen('Pause');
       await p.context().close();
@@ -208,7 +245,12 @@ for (const size of [[1920, 1080], [1280, 720], [1024, 768], [1024, 600], [768, 1
         for (const e of document.querySelectorAll('.card')) { const w = e.querySelector('b').getBoundingClientRect(), n = e.querySelector('.no').getBoundingClientRect(), c = e.getBoundingClientRect(); if (w.right > c.right || w.left < c.left || (n.right > w.left && n.bottom > w.top && n.top < w.bottom)) out.push('card words collide: ' + e.textContent); }
         for (const e of document.querySelectorAll('.lane .view')) if (e.offsetParent && e.clientHeight < (innerHeight < 400 || de.classList.contains('large-text') ? 70 : 88)) out.push('picture only ' + e.clientHeight + ' high');
         for (const c of document.querySelectorAll('.lane canvas')) { const v = c.parentNode; if (v.offsetParent && c.height / c.width * v.clientWidth > v.clientHeight * 1.02) { /* the top of the wall may be cropped */ } else if (v.offsetParent && v.clientHeight * c.width / c.height > v.clientWidth * 1.02) out.push('the sides of a room are cropped'); }
-        const ids = ['head', 'lanes', 'say', 'strip', 'body', 'choices'].map(i => document.getElementById(i).getBoundingClientRect()).filter(r => r.height); for (let i = 1; i < ids.length; i++) if (ids[i - 1].bottom > ids[i].top + 1) out.push('overlap');
+        // The workshop uses a side-by-side lectern on roomy displays. Check
+        // actual intersections of every visible area, not vertical ordering.
+        const regions = ['head', 'lanes', 'say', 'strip', 'body', 'choices'].map(id => ({id,r:document.getElementById(id).getBoundingClientRect()})).filter(({r})=>r.height&&r.width);
+        for(let i=0;i<regions.length;i++)for(let j=i+1;j<regions.length;j++){
+          const a=regions[i],b=regions[j];if(a.r.left<b.r.right-1&&a.r.right>b.r.left+1&&a.r.top<b.r.bottom-1&&a.r.bottom>b.r.top+1)out.push('overlap '+a.id+'/'+b.id);
+        }
         // The name plates sit over the picture: they must fit, and stay clear of the ticks above the tubs.
         for (const e of document.querySelectorAll('.lane')) { if (!e.offsetParent) continue; const v = e.querySelector('.view').getBoundingClientRect(), w = e.querySelector('.who').getBoundingClientRect(); if (w.bottom - v.top > v.height * .32) out.push('name plates cover ' + Math.round((w.bottom - v.top) / v.height * 100) + '% of the picture'); }
         return [...new Set(out)];

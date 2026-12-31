@@ -49,3 +49,7 @@ See [CREDITS.md](CREDITS.md) for credits.
 ## Licence
 
 The [MIT licence](LICENSE) covers this game's own source code only. The pictures of the master (CC BY-SA 3.0) and the apprentice (CC BY 3.0), the other pictures and the font keep their own licences: see [CREDITS.md](CREDITS.md).
+
+### Enchanted workshop interface
+
+The original pixel-art brooms, room furniture, water levels and puzzles remain intact. The large desktop stage has room for both brooms, with the apprentice’s portrait and note beside the recessed spell rack. Editable and sealed words keep their visible state; each word choice is a physical rune tile with icon and label. Run, Step, Undo and Menu retain their existing actions and switch ordering. Compact screens retain the stacked controls, larger text and high contrast retain their readable layout, and the scan highlight remains distinct from the spell pointer. Browser CI checks the real room, word picker, Step/Undo/Run, Master save isolation, layout across the campaign and visible focus.
