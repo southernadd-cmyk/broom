@@ -25,6 +25,10 @@ Two enchanted brooms obey the same spell, but they start in different places, so
 
 The original pixel-art brooms, room furniture, water levels and puzzles remain intact. The large desktop stage has room for both brooms, with the apprentice’s portrait and note beside the recessed spell rack. Editable and sealed words keep their visible state; each word choice is a physical rune tile with icon and label. Run, Step, Undo and Menu retain their existing actions and switch ordering. Compact screens retain the stacked controls, larger text and high contrast retain their readable layout, and the scan highlight remains distinct from the spell pointer. Browser CI checks the real room, word picker, Step/Undo/Run, Master save isolation, layout across the campaign and visible focus.
 
+## Practice rules
+
+Choose **Practice rules** from the main menu at any time. Two short optional rooms demonstrate advanced mechanics without unlocking story chapters: **Twice round** uses a looping spell with no Stop, and **Opposite directions** uses Twig's reversed Left and Right. Their unfinished spells and completions are stored separately per profile; they never advance story or Master challenge progress or award campaign achievements.
+
 ## Switch controls and accessibility
 
 - **One switch:** wait for the highlight, then press your switch to choose.

@@ -9,7 +9,7 @@
   'use strict';
 
   const GAME_ID = 'broom';
-  const RECORDS = { progress: 'progress', master: 'master', prefs: 'prefs', display: 'display' };
+  const RECORDS = { progress: 'progress', master: 'master', practice: 'practice', prefs: 'prefs', display: 'display' };
 
   // search: location.search. win: the window (its parent is checked for the same origin and a
   // /switch/ path).

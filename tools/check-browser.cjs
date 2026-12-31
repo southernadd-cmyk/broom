@@ -10,10 +10,10 @@ const PORT = Number(process.env.CHECK_PORT) || 8155, URL = `http://localhost:${P
 const quiet = { voice: { enabled: false }, audio: { effects: false } };
 const solved = (n, spells = {}) => ({ version: 1, rules: ['loop', 'mirror'], done: ROOMS.slice(0, n).map(r => r.id), current: ROOMS[Math.min(n, ROOMS.length - 1)].id, spells });
 
-async function open(browser, { size = [1280, 720], prefs = quiet, progress, master, display, motion = 'reduce', url = URL } = {}) {
+async function open(browser, { size = [1280, 720], prefs = quiet, progress, master, practice, display, motion = 'reduce', url = URL } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion: motion }), page = await ctx.newPage();
   page.on('pageerror', e => ok(false, 'page error: ' + e.message)); page.on('console', m => { if (m.type() === 'error') ok(false, 'console: ' + m.text()); });
-  await page.goto(URL + 'favicon.svg'); await page.evaluate(s => { for (const k in s) if (s[k]) localStorage.setItem('broom-' + k, JSON.stringify(s[k])); }, { prefs, progress, master, display });
+  await page.goto(URL + 'favicon.svg'); await page.evaluate(s => { for (const k in s) if (s[k]) localStorage.setItem('broom-' + k, JSON.stringify(s[k])); }, { prefs, progress, master, practice, display });
   await page.goto(url); await page.evaluate(() => document.fonts.ready); if (url === URL) await page.waitForSelector('.btn');
   return page;
 }
@@ -109,6 +109,47 @@ const jobs = {
       const fits=await q.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('.btn')].every(e=>e.getBoundingClientRect().bottom<=innerHeight+1));
       ok(fits,'Master menu fits '+size); await click(q,'A different delivery');
       ok(await q.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1),'Master room fits '+size);
+      await q.context().close();
+    }
+  },
+  async 'advanced practice switch solve and isolated save'(b) {
+    const campaign=solved(3,FULL), master={version:1,done:[],spells:{}};
+    const p=await open(b,{progress:campaign,master,prefs:{...quiet,scan:{mode:'manual'}}});
+    const original=JSON.stringify(await saved(p)), originalMaster=await p.evaluate(()=>localStorage.getItem('broom-master'));
+    await choose(p,'Practice rules');ok(await title(p)==='Practice rules','practice opens directly from title');
+    await choose(p,'Twice round');ok(await title(p)==='Practice: Twice round','loop practice opens without story unlock');
+    ok((await strip(p)).startsWith('Left Gap Gap Pour Round 1'),'loop has sealed first and last words');
+    await choose(p,'2 Gap');await choose(p,'Fetch');
+    await p.reload();await p.waitForSelector('.btn');await choose(p,'Practice rules');await choose(p,'Twice round');
+    ok((await strip(p)).startsWith('Left Fetch Gap Pour'),'unfinished practice spell reloads');
+    await choose(p,'3 Gap');ok(await p.locator('#choices button').filter({hasText:'Stop'}).count()===0,'loop picker has no Stop');
+    await choose(p,'Right');await choose(p,'Run');await ran(p);
+    ok(await title(p)==='Practice solved!'&&(await strip(p)).includes('Round 2'),'loop solved in two actual rounds');
+    await choose(p,'Practice rules');await choose(p,'Opposite directions');
+    ok(await p.locator('.lane .who').filter({hasText:'backwards'}).count()===1,'one mirrored broom labelled');
+    await choose(p,'1 Gap');await choose(p,'Left');await choose(p,'Fetch');await choose(p,'Right');await choose(p,'Run');await ran(p);
+    ok(await title(p)==='Practice solved!','mirror solved on actual rules');
+    const practice=await p.evaluate(()=>JSON.parse(localStorage.getItem('broom-practice')));
+    ok(practice.done.length===2&&practice.done.includes('practice-mirror'),'both practice completions saved');
+    ok(JSON.stringify(await saved(p))===original,'campaign remains unchanged');
+    ok(await p.evaluate(()=>localStorage.getItem('broom-master'))===originalMaster,'Master save remains unchanged');
+    await choose(p,'Practice rules');await choose(p,'Back');ok((await p.innerText('#choices')).includes('Continue: room 4'),'campaign selection unchanged');
+    await p.context().close();
+    const qAuto=await open(b,{practice:{version:1,done:[],spells:{'practice-loop':['left','fetch','right','pour']}},prefs:{...quiet,scan:{mode:'auto',interval:1000}}});
+    const autoChoose=async label=>{
+      await qAuto.waitForFunction(s=>document.querySelector('.scan-hi')?.innerText.replace(/\s+/g,' ').trim().startsWith(s),label,{timeout:20000});
+      await tap(qAuto,'Space');
+    };
+    await autoChoose('Practice rules');await autoChoose('Twice round');await autoChoose('Run');await ran(qAuto);
+    ok(await title(qAuto)==='Practice solved!','one switch solves saved practice');
+    ok(await saved(qAuto)===null,'fresh practice does not create story save');
+    await qAuto.context().close();
+    for(const [size,text] of [[[1366,768],false],[[1024,600],true],[[844,390],false],[[844,390],true],[[390,844],false],[[320,568],false],[[320,568],true]]){
+      const q=await open(b,{size,display:{text},prefs:{...quiet,scan:{mode:'manual'}}});
+      const fits=()=>q.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('.btn')].every(e=>e.getBoundingClientRect().bottom<=innerHeight+1));
+      ok(await fits(),'title fits with practice entry '+size+' '+text);
+      await click(q,'Practice rules');ok(await fits(),'practice list fits '+size+' '+text);
+      await click(q,'Opposite directions');ok(await fits(),'practice room fits '+size+' '+text);
       await q.context().close();
     }
   },

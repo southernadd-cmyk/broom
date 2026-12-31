@@ -177,5 +177,17 @@
       'Twig is close to its well, but starts empty. Bristle still needs two buckets.',
       ['Bristle begins beside its tub. Twig needs its well before it can pour.', 'Word 6 is Fetch.']),
   ];
-  return { ROOMS, MASTER_ROOMS, CHAPTERS, RULES, OPENS };
+  // Two short, original practice rooms. They explain the advanced rules
+  // early and have independent progress; no story chapter is unlocked here.
+  const PRACTICE_ROOMS = [
+    room('practice-loop', 'loop', 'Twice round', 'left ? ? pour', ['W T2', 2], ['W T2 .', 1],
+      'Fill both tubs with two buckets. No Stop: the spell repeats until every tub is exactly full at the end of a round.',
+      'Bristle starts at its tub. Twig starts at its well. Get them into the same rhythm.',
+      ['The sealed Left takes Bristle to its well; Twig stays by the wall. Then both need to fill their buckets and reach their tubs.', 'Words 2 and 3 are Fetch and Right.']),
+    room('practice-mirror', 'mirror', 'Opposite directions', '? ? ? pour stop', ['W T1', 2], ['T1 W', 1],
+      'Fill both tubs exactly. Twig hears Left as Right and Right as Left.',
+      'Bristle starts at the right-hand tub; Twig starts at the left-hand tub. One word can send both to their wells.',
+      ['Send both to their wells before filling the buckets. Twig hears Left as Right.', 'Words 1, 2 and 3 are Left, Fetch and Right.']),
+  ];
+  return { ROOMS, MASTER_ROOMS, PRACTICE_ROOMS, CHAPTERS, RULES, OPENS };
 });
