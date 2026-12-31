@@ -92,7 +92,7 @@
     $('body').replaceChildren(...(spec.paragraphs || []).map(t => typeof t === 'string' ? el('p', t) : el('p', t.note, 'note'))); $('body').hidden = !(spec.paragraphs || []).length;
     const items = spec.room ? drawStrip(spec) : [];
     const buttons = spec.choices.map(c => {
-      const b = el('button', undefined, 'btn'); b.type = 'button'; b.disabled = !!c.disabled;
+      const b = el('button', undefined, 'btn'); b.type = 'button'; b.dataset.action = c.id; b.disabled = !!c.disabled;
       if (c.main) b.classList.add('main');
       if (c.solved) b.classList.add('solved');
       if (c.picture) { const cv = el('canvas'); cv.setAttribute('aria-hidden', 'true'); c.picture(cv); b.append(cv); }
