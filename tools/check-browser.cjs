@@ -10,10 +10,10 @@ const PORT = Number(process.env.CHECK_PORT) || 8155, URL = `http://localhost:${P
 const quiet = { voice: { enabled: false }, audio: { effects: false } };
 const solved = (n, spells = {}) => ({ version: 1, rules: ['loop', 'mirror'], done: ROOMS.slice(0, n).map(r => r.id), current: ROOMS[Math.min(n, ROOMS.length - 1)].id, spells });
 
-async function open(browser, { size = [1280, 720], prefs = quiet, progress, display, motion = 'reduce', url = URL } = {}) {
+async function open(browser, { size = [1280, 720], prefs = quiet, progress, master, display, motion = 'reduce', url = URL } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion: motion }), page = await ctx.newPage();
   page.on('pageerror', e => ok(false, 'page error: ' + e.message)); page.on('console', m => { if (m.type() === 'error') ok(false, 'console: ' + m.text()); });
-  await page.goto(URL + 'favicon.svg'); await page.evaluate(s => { for (const k in s) if (s[k]) localStorage.setItem('broom-' + k, JSON.stringify(s[k])); }, { prefs, progress, display });
+  await page.goto(URL + 'favicon.svg'); await page.evaluate(s => { for (const k in s) if (s[k]) localStorage.setItem('broom-' + k, JSON.stringify(s[k])); }, { prefs, progress, master, display });
   await page.goto(url); await page.evaluate(() => document.fonts.ready); if (url === URL) await page.waitForSelector('.btn');
   return page;
 }
@@ -36,6 +36,45 @@ const strip = p => p.evaluate(() => [...document.querySelectorAll('#strip b')].m
 const ran = async p => { await p.waitForFunction(() => !document.querySelector('#choices').textContent.startsWith('Pause'), null, { timeout: 40000 }); await p.waitForTimeout(500); };
 
 const jobs = {
+  async 'master challenges switch save and return'(b) {
+    const campaign = solved(3, FULL), p = await open(b, {progress: campaign, prefs:{ ...quiet, scan:{mode:'manual'} }});
+    const original = await saved(p);
+    await choose(p,'Choose a room'); await choose(p,'Master challenges');
+    ok(await title(p) === 'Master challenges','Master menu reachable by switches');
+    ok(await p.locator('.btn[disabled]').count() === 3,'only mastered original room unlocked');
+    await choose(p,'A different delivery'); ok(await title(p)==='Master: A different delivery','Master room opens');
+    ok(await strip(p)==='Gap Right Gap Gap Gap Stop','one extra sealed word removed');
+    await choose(p,'1 Gap'); await choose(p,'Right');
+    await p.reload(); await p.waitForSelector('.btn'); await choose(p,'Choose a room'); await choose(p,'Master challenges'); await choose(p,'A different delivery');
+    ok(await strip(p)==='Right Right Gap Gap Gap Stop','unfinished challenge restored independently');
+    await choose(p,'3 Gap'); await choose(p,'Pour'); await choose(p,'Left'); await choose(p,'Pour');
+    await choose(p,'Run'); await ran(p);
+    ok(await title(p)==='Master challenge solved!','unique variant solved on real game UI');
+    ok(JSON.stringify(await saved(p))===JSON.stringify(original),'original campaign remains byte-for-byte unchanged');
+    const master=await p.evaluate(()=>JSON.parse(localStorage.getItem('broom-master')));
+    ok(master.done.includes('master-staggered'),'Master completion persisted separately');
+    await choose(p,'Master challenges'); ok(/Solved/.test(await p.locator('.btn').filter({hasText:'A different delivery'}).innerText()),'Master list shows solved');
+    await choose(p,'Back'); await choose(p,'Back'); ok((await p.innerText('#choices')).includes('Continue: room 4'),'campaign continue preserved');
+    await p.context().close();
+    const qAuto=await open(b,{progress:campaign,master:{version:1,done:[],spells:{'master-staggered':['right','right','pour','left','pour','stop']}},prefs:{...quiet,scan:{mode:'auto',interval:1000}}});
+    const autoChoose=async label=>{
+      await qAuto.waitForFunction(s=>document.querySelector('.scan-hi')?.innerText.replace(/\s+/g,' ').trim().startsWith(s),label,{timeout:20000});
+      await tap(qAuto,'Space');
+    };
+    await autoChoose('Choose a room');await autoChoose('Master challenges');await autoChoose('A different delivery');await autoChoose('Run');await ran(qAuto);
+    ok(await title(qAuto)==='Master challenge solved!','one switch alone solves a restored Master challenge');
+    await qAuto.context().close();
+    for(const [size,text] of [[[1366,768],false],[[1024,600],false],[[1024,600],true],[[844,390],false],[[844,390],true],[[390,844],false],[[360,640],false],[[320,568],false]]){
+      const q=await open(b,{size,progress:solved(42),display:{text},prefs:{...quiet,scan:{mode:'manual'}}});
+      await click(q,'Choose a room');
+      ok(await q.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1),'chapter menu fits '+size);
+      await click(q,'Master challenges');
+      const fits=await q.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('.btn')].every(e=>e.getBoundingClientRect().bottom<=innerHeight+1));
+      ok(fits,'Master menu fits '+size); await click(q,'A different delivery');
+      ok(await q.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1),'Master room fits '+size);
+      await q.context().close();
+    }
+  },
   async 'the highlight is always plain to see'(b) {
     for (const contrast of [false, true]) {
       const p = await open(b, { display: { contrast } });

@@ -20,6 +20,9 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - run: npm install --no-save --no-package-lock playwright@1.56.1 axe-core@4.10.3
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: CHECK_ONLY='master challenges' node tools/check-browser.cjs .
       # Only what the game needs is published.
       - run: mkdir site && cp -r index.html favicon.svg cover.webp hub.config.json css js assets CREDITS.md site/
       - uses: actions/upload-pages-artifact@v3
