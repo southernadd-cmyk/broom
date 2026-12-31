@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const R = BroomRules, W = BroomWords, Scene = BroomScene, { ROOMS, MASTER_ROOMS, CHAPTERS, RULES, OPENS } = BroomRooms;
+  const R = BroomRules, W = BroomWords, Scene = BroomScene, { ROOMS, MASTER_ROOMS, PRACTICE_ROOMS, CHAPTERS, RULES, OPENS } = BroomRooms;
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 
   // ── Saves and preferences ─────────────────────────────────
@@ -28,6 +28,11 @@
     Array.isArray(masterSaved.done) && masterSaved.done.includes(id)), spells: {} };
   for (const r of MASTER_ROOMS) if (masterOpen(r) && masterSaved.spells && R.validSpell(r, masterSaved.spells[r.id])) masterProgress.spells[r.id] = masterSaved.spells[r.id];
   const saveMaster = () => store.write('master', masterProgress);
+  const practiceSaved = store.read('practice') || {};
+  const practiceProgress = { version: 1, done: PRACTICE_ROOMS.map(r => r.id).filter(id =>
+    Array.isArray(practiceSaved.done) && practiceSaved.done.includes(id)), spells: {} };
+  for (const r of PRACTICE_ROOMS) if (practiceSaved.spells && R.validSpell(r, practiceSaved.spells[r.id])) practiceProgress.spells[r.id] = practiceSaved.spells[r.id];
+  const savePractice = () => store.write('practice', practiceProgress);
   const isDone = i => progress.done.includes(ROOMS[i].id);
   // One rule for every chapter: it opens, with all its rooms, when OPENS rooms are solved in the one before.
   // A chapter with a room already solved stays open, so nobody loses anything.
@@ -182,7 +187,17 @@
   }
 
   const roomTitle = i => 'Room ' + (i + 1) + ': ' + ROOMS[i].name;
-  const playTitle = () => play.master ? 'Master: ' + play.room.name : roomTitle(play.i);
+  const playTitle = () => play.practice ? 'Practice: ' + play.room.name : play.master ? 'Master: ' + play.room.name : roomTitle(play.i);
+  function enterPractice(i) {
+    const room = PRACTICE_ROOMS[i];
+    if (!room) return showPractice(() => showMain('practice'));
+    pageDry = false;
+    play = { i, room, practice: true, test: R.newTest(room, practiceProgress.spells[room.id] || room.spell),
+      picking: null, running: false, anim: null, fresh: null, since: 0 };
+    buildLanes();
+    const g = unfilled();
+    showRoom({ keepId: g < 0 ? 'run' : 'slot' + g, say: playTitle() + '. ' + room.goal + ' ' + room.story + (g < 0 ? ' Run.' : ' Word ' + (g + 1) + ', gap.') });
+  }
   function enterMaster(i) {
     const room = MASTER_ROOMS[i];
     if (!room || !masterOpen(room)) return showMaster(() => showRooms(() => showMain('rooms')));
@@ -213,10 +228,10 @@
   function showRoom({ keepId = null, say = null, redraw = false, line = W.outcome(play.test) } = {}) {
     const t = play.test, end = t.state.outcome, next = t.spell[t.state.pointer]; play.picking = null; play.running = false;
     const undo = { id: 'undo', label: 'Undo', act: undoStep }, menu = { id: 'menu', label: 'Menu', act: () => { play.anim = null; showMenu(); } };
-    const choices = end === 'win' ? [play.master ? { id: 'next', main: true, label: 'Master challenges', act: () => showMaster(() => showRooms(() => showMain('rooms')), play.room.id) } : play.i === STORY - 1 ? { id: 'next', main: true, label: 'Finish', act: showFinale } : play.i === ROOMS.length - 1 ? { id: 'next', main: true, label: 'Finish', act: () => showRooms(() => showMain('rooms')) } : isOpen(play.i + 1) ? { id: 'next', main: true, label: 'Next room', act: () => enter(play.i + 1) } : { id: 'next', main: true, label: 'Choose a room', act: () => showChapter(play.room.chapter, () => showMain('rooms')) }, { id: 'again', label: 'Play again', act: replay }, menu]
+    const choices = end === 'win' ? [play.practice ? { id: 'next', main: true, label: 'Practice rules', act: () => showPractice(() => showMain('practice'), play.room.id) } : play.master ? { id: 'next', main: true, label: 'Master challenges', act: () => showMaster(() => showRooms(() => showMain('rooms')), play.room.id) } : play.i === STORY - 1 ? { id: 'next', main: true, label: 'Finish', act: showFinale } : play.i === ROOMS.length - 1 ? { id: 'next', main: true, label: 'Finish', act: () => showRooms(() => showMain('rooms')) } : isOpen(play.i + 1) ? { id: 'next', main: true, label: 'Next room', act: () => enter(play.i + 1) } : { id: 'next', main: true, label: 'Choose a room', act: () => showChapter(play.room.chapter, () => showMain('rooms')) }, { id: 'again', label: 'Play again', act: replay }, menu]
       : [{ id: 'run', main: true, label: 'Run', act: run }, { id: 'step', label: 'Step' + (next ? ': ' + W.LABEL[next] : ''), act: oneStep }, ...(t.past.length ? [undo] : []), menu];
     drawWords(line);
-    show({ title: end === 'win' ? play.master ? 'Master challenge solved!' : 'Room solved!' : playTitle(), goal: end === 'win' ? play.opened ? 'New chapter open: ' + play.opened + '!' : 'Every tub is exactly full.' : play.room.goal, room: true, won: end === 'win', choices, cards: end === 'win' ? null : pick, keepId, say, redraw });
+    show({ title: end === 'win' ? play.practice ? 'Practice solved!' : play.master ? 'Master challenge solved!' : 'Room solved!' : playTitle(), goal: end === 'win' ? play.opened ? 'New chapter open: ' + play.opened + '!' : 'Every tub is exactly full.' : play.room.goal, room: true, won: end === 'win', choices, cards: end === 'win' ? null : pick, keepId, say, redraw });
   }
   function replay() { play.test = R.newTest(play.room, play.test.spell); play.anim = null; play.opened = null; showRoom({ say: 'Ready to play again.' }); }
 
@@ -231,7 +246,8 @@
   }
   function write(slot, word) {
     R.changeWord(play.test, slot, word); play.fresh = slot;
-    if (play.master) { masterProgress.spells[play.room.id] = play.test.spell.slice(); saveMaster(); }
+    if (play.practice) { practiceProgress.spells[play.room.id] = play.test.spell.slice(); savePractice(); }
+    else if (play.master) { masterProgress.spells[play.room.id] = play.test.spell.slice(); saveMaster(); }
     else { progress.spells[play.room.id] = play.test.spell.slice(); saveProgress(); }
     const said = 'Word ' + (slot + 1) + ', ' + W.LABEL[word] + '. ', rest = play.test.spell.indexOf(null, slot + 1), gap = rest >= 0 ? rest : unfilled();
     if (gap >= 0) pick(gap, said); else showRoom({ keepId: 'run', say: said + 'Run.' });
@@ -242,7 +258,10 @@
     const t = play.test, before = t.state; if (!R.stepTest(t)) return false;
     play.anim = moving() ? { before, at: performance.now(), ms } : null;
     const end = t.state.outcome; sound.step(t.last.events, end); play.since = performance.now();
-    if (end === 'win' && play.master) {
+    if (end === 'win' && play.practice) {
+      if (!practiceProgress.done.includes(play.room.id)) practiceProgress.done.push(play.room.id);
+      savePractice();
+    } else if (end === 'win' && play.master) {
       if (!masterProgress.done.includes(play.room.id)) masterProgress.done.push(play.room.id);
       saveMaster();
     } else if (end === 'win') { const next = ORDER[ORDER.indexOf(play.room.chapter) + 1], shut = next && !chapterOpen(next); if (!progress.done.includes(play.room.id)) progress.done.push(play.room.id); play.opened = shut && chapterOpen(next) ? CHAPTERS[next].name : null; progress.current = (ROOMS[play.i + 1] && isOpen(play.i + 1) ? ROOMS[play.i + 1] : play.room).id; saveProgress(); }
@@ -260,7 +279,7 @@
   }
   function ended() {
     const t = play.test, line = W.outcome(t), end = t.state.outcome;
-    if (end === 'win') { showRoom({ keepId: 'next', say: line.text + (play.opened ? ' New chapter open: ' + play.opened + '.' : '') + (play.master ? ' Master challenges.' : ' Next.') }); return; }
+    if (end === 'win') { showRoom({ keepId: 'next', say: line.text + (play.opened ? ' New chapter open: ' + play.opened + '.' : '') + (play.practice ? ' Practice rules.' : play.master ? ' Master challenges.' : ' Next.') }); return; }
     const gaps = R.gaps(play.room), again = !play.room.loop && t.past.length > t.spell.length, g = again ? gaps[gaps.length - 1] : gaps.filter(i => i <= t.last.at).pop() ?? gaps[0];   // a spell that began again needs a look at its end
     showFail(end === 'spill' ? 'The floor is flooded!' : 'They stopped too soon!', g);
   }
@@ -307,6 +326,7 @@
       choices: [
         { id: 'play', label: started ? 'Continue: room ' + (i + 1) : 'Play', act: () => enter(started ? i : 0) },
         { id: 'rooms', label: 'Choose a room', act: () => showRooms(() => showMain('rooms')) },
+        { id: 'practice', label: 'Practice rules', act: () => showPractice(() => showMain('practice')) },
         { id: 'how', label: 'How to play', act: () => showHow(0) }, { id: 'settings', label: 'Settings', act: () => showSettings(() => showMain('settings')) },
         { id: 'credits', label: 'Credits', act: showCredits }, { id: 'exit', label: exitLabel(), act: exitGame },
       ] });
@@ -327,6 +347,19 @@
         picture: previewRoom(MASTER_ROOMS[0], 0), act: () => showMaster(() => showRooms(back, 'master')) }] : []),
       { id: 'back', label: 'Back', act: back },
     ] });
+  }
+  function showPractice(back, keepId = null) {
+    const chosen = PRACTICE_ROOMS.find(r => !practiceProgress.done.includes(r.id)) || PRACTICE_ROOMS[0];
+    show({ title: 'Practice rules', wide: true, rooms: true,
+      say: 'Practice rules. Try looping spells or mirrored brooms without unlocking any chapters.',
+      paragraphs: [{ note: practiceProgress.done.length + ' of ' + PRACTICE_ROOMS.length + ' solved. Your story and Master challenges stay separate.' }],
+      keepId: keepId || chosen.id, choices: [
+        ...PRACTICE_ROOMS.map((r,i) => {
+          const done = practiceProgress.done.includes(r.id), note = done ? 'Solved ✓' : CHAPTERS[r.chapter].name;
+          return { id: r.id, label: r.name, note, speak: r.name + '. ' + note.replace(' ✓','') + '. ' + r.goal, solved: done,
+            picture: previewRoom(r,i), act: () => enterPractice(i) };
+        }), { id: 'back', label: 'Back', act: back },
+      ] });
   }
   function showMaster(back, keepId = null) {
     const opened = MASTER_ROOMS.filter(masterOpen);
@@ -353,9 +386,9 @@
   function showMenu(keepId = null) {
     pageDry = false; const i = ROOMS.indexOf(play.room), rule = CHAPTERS[play.room.chapter].rules.map(k => RULES[k].short).join(' '), here = play, level = play.hint === 1 ? 2 : 1, back = id => () => { play = here; showMenu(id); };
     const whole = () => play.room.goal + ' ' + (rule ? rule + ' ' : '') + play.room.lanes.map((_, k) => W.lane(play.room, k, play.test.state)).join(' ') + ' ' + W.spell(play.test.spell);
-    show({ title: play.master ? 'Master challenge menu' : 'Room ' + (i + 1) + ' menu', keepId, say: keepId ? null : 'Menu.', paragraphs: rule ? [{ note: rule }] : [play.master ? 'Your Master spell is saved separately. Nothing moves until you come back.' : 'Your spell is saved. Nothing moves until you come back.'], choices: [
+    show({ title: play.practice ? 'Practice menu' : play.master ? 'Master challenge menu' : 'Room ' + (i + 1) + ' menu', keepId, say: keepId ? null : 'Menu.', paragraphs: rule ? [{ note: rule }] : [play.master ? 'Your Master spell is saved separately. Nothing moves until you come back.' : 'Your spell is saved. Nothing moves until you come back.'], choices: [
       { id: 'resume', label: 'Back to the room', act: () => showRoom({ keepId: 'menu' }) }, { id: 'hint', label: level === 1 ? 'Hint' : 'Second hint', act: () => showHint(level) },
-      { id: 'read', label: 'Read the room and spell', act: () => speakHeld(whole()) }, { id: 'rooms', label: play.master ? 'Master challenges' : 'Choose a room', act: () => play.master ? showMaster(back('rooms'), play.room.id) : showRooms(back('rooms')) },
+      { id: 'read', label: 'Read the room and spell', act: () => speakHeld(whole()) }, { id: 'rooms', label: play.practice ? 'Practice rules' : play.master ? 'Master challenges' : 'Choose a room', act: () => play.practice ? showPractice(back('rooms'), play.room.id) : play.master ? showMaster(back('rooms'), play.room.id) : showRooms(back('rooms')) },
       { id: 'settings', label: 'Settings', act: () => showSettings(back('settings')) }, { id: 'main', label: 'Main menu', act: () => showMain() }, { id: 'exit', label: exitLabel(), act: exitGame },
     ] });
   }
@@ -408,7 +441,7 @@
     ] });
   }
   function exitGame() {
-    if (play?.master) saveMaster(); else saveProgress(); scanner.stop(); speech.cancel(); sound.stop(); play = null;
+    if (play?.practice) savePractice(); else if (play?.master) saveMaster(); else saveProgress(); scanner.stop(); speech.cancel(); sound.stop(); play = null;
     if (hub.embedded) { hub.exit(); return; }
     show({ title: 'Game closed', wide: true, paragraphs: ['Your progress is saved. You can close this tab now.'], say: 'Game closed. Your progress is saved.', choices: [{ id: 'menu', label: 'Back to main menu', act: () => { sound.music(); showMain(); } }] });
   }
