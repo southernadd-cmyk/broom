@@ -296,7 +296,13 @@
   function run() {
     if (R.atGap(play.test)) { atGap(); return; }
     play.running = true; play.picking = null; drawWords(W.outcome(play.test));
-    show({ title: playTitle(), goal: play.room.goal, room: true, choices: [{ id: 'hold', main: true, label: 'Pause', act: () => { play.running = false; showRoom({ keepId: 'run', say: 'Paused. Run.' }); } }], keepId: 'hold', say: 'Running.' });
+    // The last word may already have decided the result while its animation is still playing.
+    // Pausing in that interval must not bypass the win/fail screen or offer another Run.
+    const finish = () => stopRun(play.test.state.outcome ? ended : () => showFail(play.room.loop ? 'They will never rest!' : 'They will never stop!', R.gaps(play.room)[play.room.loop ? 0 : R.gaps(play.room).length - 1]));
+    show({ title: playTitle(), goal: play.room.goal, room: true, choices: [{ id: 'hold', main: true, label: 'Pause', act: () => {
+      if (play.test.state.outcome || play.test.last?.repeated) { finish(); return; }
+      stopRun(() => showRoom({ keepId: 'run', say: 'Paused. Run.' }));
+    } }], keepId: 'hold', say: 'Running.' });
     const mine = play, ticket = play.ticket = {};
     const go = () => {
       if (play !== mine || !play.running || play.ticket !== ticket) return;
@@ -305,7 +311,7 @@
       // By the third round the pattern is clear, so the brooms hurry, and only the round is said.
       const n = t.spell.length, round = Math.floor(t.past.length / n) + 1; takeStep(round > 2 ? 380 : 640); drawWords(W.outcome(t)); drawStrip({}); paint();
       if (!t.state.outcome && !t.last.repeated) { if (round < 3) speech.speak(W.LABEL[t.last.word]); else if (t.last.at === 0) speech.speak('Round ' + round); setTimeout(go, round > 2 ? 440 : round > 1 ? 760 : 900); return; }
-      setTimeout(() => { if (play === mine && play.running && play.ticket === ticket) stopRun(t.state.outcome ? ended : () => showFail(play.room.loop ? 'They will never rest!' : 'They will never stop!', R.gaps(play.room)[play.room.loop ? 0 : R.gaps(play.room).length - 1])); }, moving() ? 700 : 300);
+      setTimeout(() => { if (play === mine && play.running && play.ticket === ticket) finish(); }, moving() ? 700 : 300);
     };
     setTimeout(go, 350);
   }
