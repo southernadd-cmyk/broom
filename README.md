@@ -19,6 +19,7 @@ Two enchanted brooms obey the same spell, but they start in different places, so
 2. Read the room goal and select one of the gaps in the shared spell. Choose a word; sealed words cannot be changed.
 3. Choose **Step** to check the next word or **Run** to test the whole spell. A spill can be investigated and the spell edited; no time limit is imposed.
 4. Get both brooms to fill their tubs exactly. Later chapters combine looping spells and mirrored brooms. Choose another room, replay or return to the menu.
+5. After solving any of four selected original rooms, **Choose a room → Master challenges** opens optional variants with changed starting positions or buckets and one more missing word. Each has a verified different, unique solution. Words and completion save separately without changing story progress, chapter unlocks or achievements.
 
 ## Switch controls and accessibility
 

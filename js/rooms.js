@@ -153,5 +153,29 @@
       'No Stop, and Twig goes the wrong way. Two buckets each.', 'The master wrote this one himself. He says nobody has ever solved it. He says it a lot.',
       ['Bristle does something different in every one of the four rounds.', 'Words 1 and 3 are both Pour. At first, neither of them does anything.']),
   ];
-  return { ROOMS, CHAPTERS, RULES, OPENS };
+  // Optional Master challenges use familiar lanes, but change one broom's
+  // starting situation and unseal an additional word. Their verified answers
+  // are different from the originals; no original room or chapter is changed.
+  function master(source, name, unseal, which, start, full, story, hints) {
+    const original = ROOMS.find(r => r.id === source);
+    const spell = original.spell.slice(); spell[unseal - 1] = null;
+    const lanes = original.lanes.map((l, i) => ({ ...l, tiles: l.tiles.map(t => ({...t})),
+      ...(i === which ? { start, full } : {}) }));
+    return { ...original, id: 'master-' + source, source, name, spell, lanes, story, hints };
+  }
+  const MASTER_ROOMS = [
+    master('staggered', 'A different delivery', 5, 0, 3, true,
+      'Bristle starts at the far wall with a full bucket. A different word is missing this time!',
+      ['Bristle can wait against the right wall while Twig reaches its tub.', 'Word 1 is Right.']),
+    master('two-trips', 'The other end', 4, 1, 3, true,
+      'Twig has wandered to the wrong end. Bristle still has two tubs to fill.',
+      ['Let Twig travel left with its full bucket while Bristle goes back for more.', 'Word 2 is Right.']),
+    master('scenic-route', 'One more detour', 2, 0, 2, false,
+      'Bristle starts between the tub and the well, with an empty bucket.',
+      ['Bristle must reach the well before visiting its tub.', 'Word 1 is Right.']),
+    master('too-full', 'Not quite at the well', 6, 1, 3, false,
+      'Twig is close to its well, but starts empty. Bristle still needs two buckets.',
+      ['Bristle begins beside its tub. Twig needs its well before it can pour.', 'Word 6 is Fetch.']),
+  ];
+  return { ROOMS, MASTER_ROOMS, CHAPTERS, RULES, OPENS };
 });
