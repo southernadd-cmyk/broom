@@ -6,7 +6,7 @@
 
 Two enchanted brooms obey the same spell, but they start in different places, so the same word can do different things. Some words of each spell are sealed; fill the gaps so that every tub is exactly full, then stop. There are no time limits. Run plays the whole spell from one press, and Step says one word at a time.
 
-**Status: v0.8, 42 rooms: six in each of seven chapters.** Solving any two rooms in a chapter opens the next one. The new rules, used alone and then together, are: spells with no Stop that must loop (`room.loop`), and a broom that hears left as right (`lane.mirror`). It follows [the plan](docs/PLAN.md), except that some words are sealed, editing and testing share one screen, and Run was added, all after the first playtest. It is listed on the Switch Game Hub: `hubs.switch` in `hub.config.json` opts in. The maintainer reported testing a December 2026 build with one and two physical switches using a [Pretorian SimplyWorks Switch Set](https://www.pretorianuk.com/simplyworks-switch-set/). This record does not establish full hardware, audio or WCAG acceptance of every later build. A push to `main` runs the tests and publishes the game.
+**Status: v0.8, 42 campaign rooms (six in each of seven chapters) and four optional Master challenges.** Solving any two rooms in a chapter opens the next one. The new rules, used alone and then together, are: spells with no Stop that must loop (`room.loop`), and a broom that hears left as right (`lane.mirror`). It follows [the plan](docs/PLAN.md), except that some words are sealed, editing and testing share one screen, and Run was added, all after the first playtest. It is listed on the Switch Game Hub: `hubs.switch` in `hub.config.json` opts in. The maintainer reported testing a December 2026 build with one and two physical switches using a [Pretorian SimplyWorks Switch Set](https://www.pretorianuk.com/simplyworks-switch-set/). This record does not establish full hardware, audio or WCAG acceptance of every later build. A push to `main` runs the tests and publishes the game.
 
 - Play locally: `node tools/serve.cjs`, then open http://localhost:8154
 - Rules, rooms, scanner and save tests: `npm test`
@@ -19,7 +19,11 @@ Two enchanted brooms obey the same spell, but they start in different places, so
 2. Read the room goal and select one of the gaps in the shared spell. Choose a word; sealed words cannot be changed.
 3. Choose **Step** to check the next word or **Run** to test the whole spell. A spill can be investigated and the spell edited; no time limit is imposed.
 4. Get both brooms to fill their tubs exactly. Later chapters combine looping spells and mirrored brooms. Choose another room, replay or return to the menu.
-5. After solving any of four selected original rooms, **Choose a room → Master challenges** opens optional variants with changed starting positions or buckets and one more missing word. Each has a verified different, unique solution. Words and completion save separately without changing story progress, chapter unlocks or achievements.
+5. After solving any one of four eligible original rooms, **Choose a room → Master challenges** appears. Each challenge unlocks when its own original room is solved. Changed starting positions or buckets and one more missing word give each a different, uniquely solver-verified solution. The Master list shows what is locked, ready or solved. Words and completion save separately without changing story progress, chapter unlocks or achievements.
+
+## Enchanted workshop interface
+
+The original pixel-art brooms, room furniture, water levels and puzzles remain intact. The large desktop stage has room for both brooms, with the apprentice’s portrait and note beside the recessed spell rack. Editable and sealed words keep their visible state; each word choice is a physical rune tile with icon and label. Run, Step, Undo and Menu retain their existing actions and switch ordering. Compact screens retain the stacked controls, larger text and high contrast retain their readable layout, and the scan highlight remains distinct from the spell pointer. Browser CI checks the real room, word picker, Step/Undo/Run, Master save isolation, layout across the campaign and visible focus.
 
 ## Switch controls and accessibility
 
@@ -49,7 +53,3 @@ See [CREDITS.md](CREDITS.md) for credits.
 ## Licence
 
 The [MIT licence](LICENSE) covers this game's own source code only. The pictures of the master (CC BY-SA 3.0) and the apprentice (CC BY 3.0), the other pictures and the font keep their own licences: see [CREDITS.md](CREDITS.md).
-
-### Enchanted workshop interface
-
-The original pixel-art brooms, room furniture, water levels and puzzles remain intact. The large desktop stage has room for both brooms, with the apprentice’s portrait and note beside the recessed spell rack. Editable and sealed words keep their visible state; each word choice is a physical rune tile with icon and label. Run, Step, Undo and Menu retain their existing actions and switch ordering. Compact screens retain the stacked controls, larger text and high contrast retain their readable layout, and the scan highlight remains distinct from the spell pointer. Browser CI checks the real room, word picker, Step/Undo/Run, Master save isolation, layout across the campaign and visible focus.
