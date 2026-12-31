@@ -203,6 +203,27 @@ const jobs = {
     await p.waitForTimeout(120); await tap(p, 'Enter'); ok((await title(p)).startsWith('Room 5'), 'a fresh press goes on at once');
     await click(p, 'Menu'); await click(p, 'Back to'); await click(p, 'Run'); await p.waitForTimeout(500); await p.reload(); ok(await p.waitForSelector('.btn') && (await p.innerText('#choices')).includes('Continue: room 5'), 'leaving in the middle of a run is safe');
   },
+  async 'Pause during the result animation reaches the result'(b) {
+    const prefs = { ...quiet, scan: { mode: 'manual' } };
+    const p = await open(b, { prefs, motion: 'no-preference', progress: solved(1, { 'opposite-ends': ['fetch', 'right', 'stop', 'left', 'pour', 'stop'] }) });
+    await choose(p, 'Continue: room 2'); await choose(p, 'Run'); await tap(p, 'Enter');
+    ok(await title(p) === 'Room 2: Opposite ends' && await lit(p) === 'Run', 'Pause during normal run still pauses');
+    await choose(p, 'Run');
+    await p.waitForFunction(() => document.querySelector('#status').textContent.includes('came too soon') && document.querySelector('[data-action="hold"]'));
+    await tap(p, 'Enter'); await p.waitForTimeout(900);
+    ok(await title(p) === 'They stopped too soon!' && await lit(p) === 'Continue', 'Pause on final failed word opens the actual failure, not Run');
+    await choose(p, 'Continue'); ok(await lit(p) === '3 Stop', 'the failed spell is kept and the relevant word highlighted');
+    await choose(p, 'Run'); await ran(p);
+    ok(await title(p) === 'They stopped too soon!', 'untouched final animation still opens its result');
+    await p.context().close();
+    const q = await open(b, { prefs, motion: 'no-preference', progress: solved(0, FULL) });
+    await choose(q, 'Continue'); await choose(q, 'Run');
+    await q.waitForFunction(() => document.querySelector('#status').textContent.includes('It worked') && document.querySelector('[data-action="hold"]'));
+    await tap(q, 'Enter'); await q.waitForTimeout(900);
+    ok(await title(q) === 'Room solved!' && await lit(q) === 'Next room', 'Pause on final winning word opens the normal win, with Next room highlighted');
+    ok((await saved(q)).done.includes('topped-up'), 'winning progress remains recorded');
+    await q.context().close();
+  },
   async 'failed tests, saves and going back'(b) {
     const p = await open(b, { progress: solved(1, { 'opposite-ends': ['fetch', 'right', 'stop', 'left', 'pour', 'stop'], 'old-room': ['pour'], 'staggered': ['pour', 'left', null, null, 'pour', 'stop'] }) });
     await click(p, 'Continue: room 2'); await click(p, 'Run'); await ran(p);
