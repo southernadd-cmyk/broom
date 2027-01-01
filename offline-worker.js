@@ -20,8 +20,10 @@ function snapshotPath(url, entry) {
   const rel = url.pathname.slice(scope.pathname.length);
   if (!rel || rel === 'index.html') return new URL(entry, scope).href;
   // Encoded separators or dots cannot alias a verified path.
-  if (rel.includes('%') || !rel.split('/').every(s => /^[A-Za-z0-9_.-]+$/.test(s) && s !== '.' && s !== '..')) return null;
-  return new URL(rel, scope).href;
+  let parts;
+  try { parts = rel.split('/').map(decodeURIComponent); } catch { return null; }
+  if (!parts.every(s => /^[A-Za-z0-9_. -]+$/.test(s) && s !== '.' && s !== '..' && !s.startsWith('.'))) return null;
+  return new URL(parts.map(encodeURIComponent).join('/'), scope).href;
 }
 async function pointer() {
   if (!(await caches.has(META))) return null;
@@ -36,7 +38,7 @@ async function pointer() {
 async function offline(request, pinned) {
   try {
     const p = await pointer();
-    if (!p || (pinned && pinned !== p.version) || !(await caches.has(p.cacheName))) return unavailable();
+    if (!p || !hex.test(pinned) || pinned !== p.version || !(await caches.has(p.cacheName))) return unavailable();
     const url = snapshotPath(new URL(request.url), p.entry);
     if (!url) return unavailable();
     return await (await caches.open(p.cacheName)).match(url) || unavailable();
@@ -55,7 +57,7 @@ self.addEventListener('fetch', event => {
     const result = (async () => {
       try {
         const p = await pointer();
-        if (!p || (pin !== null && (!hex.test(pin) || pin !== p.version))) return unavailable();
+        if (!p || !hex.test(pin) || pin !== p.version) return unavailable();
         if (event.resultingClientId) requests.set(event.resultingClientId, p.version);
         return offline(request, p.version);
       } catch { return unavailable(); }
@@ -69,7 +71,7 @@ self.addEventListener('fetch', event => {
     if (client && !opted(client.url)) { requests.delete(event.clientId); return fetch(request); }
     if (!client && !requests.has(event.clientId)) return fetch(request);
     const pin = client ? new URL(client.url).searchParams.get('hubOfflineVersion') : null;
-    if (pin !== null && !hex.test(pin)) return unavailable();
+    if (client && !hex.test(pin)) return unavailable();
     // Requests for online clients are passed through; offline clients get
     // only their verified snapshot. A missing resource never falls back.
     return offline(request, pin || requests.get(event.clientId));
