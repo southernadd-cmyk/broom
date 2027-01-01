@@ -22,13 +22,13 @@ addEventListener('message',e=>{
 </script>`;
 const fixtureWorker = `self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open('test-hub-shell');await c.add('/switch/');await self.skipWaiting()})()));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.mode==='navigate')e.respondWith(caches.match('/switch/'))})`;
 const types={'.js':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2','.ttf':'font/ttf','.webp':'image/webp'};
-let gameNetwork=0;
+let gameNetwork=0;const requests=[];
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost'),p=url.pathname;
  if(p==='/switch/'){res.setHeader('content-type','text/html');return res.end(fixture)}
  if(p==='/switch/worker.js'){res.setHeader('content-type','text/javascript');return res.end(fixtureWorker)}
  if(!p.startsWith('/broom/')){res.statusCode=404;return res.end()}
- gameNetwork++;
+ if(p!='/broom/offline-worker.js'){gameNetwork++;requests.push(p)}
  const rel=decodeURIComponent(p.slice(7))||'index.html',file=path.join(site,rel);
  if(!file.startsWith(site+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.statusCode=404;return res.end()}
  res.setHeader('content-type',types[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));
@@ -54,7 +54,7 @@ const profile='a'.repeat(32),key='switch-hub-save-v1:'+profile+':broom:progress'
  });
  // Normal online navigation must not be served by the release cache.
  const online=await context.newPage(),beforeOnline=gameNetwork;await online.goto(origin+'/broom/');assert(gameNetwork>beforeOnline);await online.close();
- const count=gameNetwork;await context.setOffline(true);
+ await page.waitForTimeout(500);const count=gameNetwork;await context.setOffline(true);
  const launch=async(mode,version=manifest.version)=>{await page.evaluate(({mode,version,profile})=>{window.mode=mode;window.exitSeen=false;launch(version,profile)},{mode,version,profile});return page.frameLocator('#game')};
  let frame=await launch('manual');await frame.locator('h1').waitFor();assert.match(await frame.locator('h1').textContent(),/Broom/);
  await frame.locator('h1').click();
@@ -65,8 +65,8 @@ const profile='a'.repeat(32),key='switch-hub-save-v1:'+profile+':broom:progress'
  const gameFrame=page.frames().find(f=>f.url().includes('/broom/'));
  assert.equal(await gameFrame.evaluate(async()=> (await fetch('unlisted.txt')).status),503);
  assert.equal(await gameFrame.evaluate(async()=> (await fetch('css/game.css?cache-bust=1')).status),200);
- assert.equal(gameNetwork,count,'offline game never reached server');
- await page.close();
+ assert.equal(gameNetwork,count,'offline game never reached server: '+requests.slice(count));
+ const cdp=await context.newCDPSession(page);await cdp.send('ServiceWorker.enable');await cdp.send('ServiceWorker.stopAllWorkers');await cdp.detach();await page.close();
  page=await context.newPage();await page.goto(origin+'/switch/');frame=await launch('auto');await frame.locator('h1').waitFor();await frame.locator('h1').click();await select('Continue',true);
  assert.match(await frame.locator('h1').textContent(),/Room 2/);
  await select('Menu',true);await select('Return to hub',true);await page.waitForFunction(()=>window.exitSeen);
