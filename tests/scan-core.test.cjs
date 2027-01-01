@@ -4,14 +4,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createScanner, defaultPrefs } = require('../js/scan-core.js');
 
-function rig(prefs = {}, { speechMs = 0 } = {}) {
+function rig(prefs = {}, { speechMs = 0, explicitBrake = false } = {}) {
   let now = 0, nextId = 1;
   const timers = new Map();
   const P = Object.assign(defaultPrefs(), { mode: 'manual' }, prefs); // two-switch unless a test asks for auto
-  const spoken = [], said = [], chosen = [];
+  const spoken = [], said = [], chosen = [], neutrals = [];
   let pendingSpeech = [];
   const env = {
-    prefs: P,
+    prefs: P, explicitBrake,
+    neutral() { neutrals.push(s.state.index); },
     now: () => now,
     setTimer(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn }); return id; },
     clearTimer(id) { timers.delete(id); },
@@ -37,7 +38,7 @@ function rig(prefs = {}, { speechMs = 0 } = {}) {
   const items = n => Array.from({ length: n }, (_, i) => ({ id: 'c' + i, label: 'Choice ' + i, activate: () => chosen.push('c' + i) }));
   // A press, then a pause longer than the default input filter before the next one.
   const press = (code, holdMs = 50) => { s.keyDown(code); tick(holdMs); s.keyUp(code); tick(60); };
-  return { s, P, tick, items, press, spoken, said, chosen, get now() { return now; } };
+  return { s, P, tick, items, press, spoken, said, chosen, neutrals, get now() { return now; } };
 }
 
 test('first run defaults to auto scan for one switch', () => { assert.equal(defaultPrefs().mode, 'auto'); });
@@ -321,4 +322,43 @@ test('a screen opened before the hub settings arrived parks when they turn on pa
   assert.equal(r.s.state.parked, true);
   r.tick(5000);
   assert.equal(r.s.state.index, -1);
+});
+
+
+test('explicit Hub Select + Pause: the first Pause cannot activate a focused item', () => {
+  const r = rig({ mode: 'auto', interval: 1000, brake: true }, { explicitBrake: true });
+  r.s.open(r.items(2), { keepId: 'c0' });
+  r.press('Space');
+  assert.deepEqual(r.chosen, []); assert.equal(r.s.state.braked, true);
+  r.press('Space'); assert.equal(r.s.state.braked, false);
+  r.press('Enter'); assert.deepEqual(r.chosen, ['c0']);
+});
+
+test('explicit Hub one-switch: Select works and never promotes a second role', () => {
+  const r = rig({ mode: 'auto', brake: false }, { explicitBrake: true });
+  r.s.open(r.items(2), { keepId: 'c0' }); r.press('Enter');
+  assert.deepEqual(r.chosen, ['c0']);
+  r.s.open(r.items(2), { keepId: 'c1' }); r.press('Space');
+  assert.deepEqual(r.chosen, ['c0', 'c1']);
+});
+
+test('a held former one-switch press cannot choose after explicit Pause is enabled', () => {
+  const r = rig({ mode: 'auto', brake: false }, { explicitBrake: true });
+  r.s.open(r.items(2), { keepId: 'c0' }); r.s.keyDown('Space');
+  r.P.brake = true; r.s.prefsChanged({ fromHub: true }); r.s.keyUp('Space');
+  assert.deepEqual(r.chosen, []);
+});
+
+test('a real neutral transition is reported separately, but not a new screen or parking', () => {
+  const r = rig();
+  r.s.open(r.items(1), { say: 'Credits' }); assert.deepEqual(r.neutrals, []);
+  r.press('Space'); r.press('Space'); assert.deepEqual(r.neutrals, [-1]);
+  assert.deepEqual(r.spoken, ['Credits', 'Choice 0']); r.press('Enter');
+  assert.deepEqual(r.chosen, []); assert.deepEqual(r.neutrals, [-1]);
+  r.s.back(); r.s.back(); assert.deepEqual(r.neutrals, [-1, -1]);
+  r.s.open(r.items(2), { keepId: 'c1' }); r.s.update(r.items(1));
+  assert.deepEqual(r.neutrals, [-1, -1, -1]);
+  const p = rig({ mode: 'auto', interval: 1000, parking: 'chosen' });
+  p.s.open(p.items(1), { say: 'Credits' }); p.press('Enter'); p.tick(1000);
+  assert.deepEqual(p.neutrals, []); assert.ok(p.spoken.includes('Park'));
 });

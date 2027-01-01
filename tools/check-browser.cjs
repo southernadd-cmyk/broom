@@ -303,6 +303,34 @@ const jobs = {
     // Someone who solved a later room before this rule keeps that chapter.
     const old = await open(b, { progress: { version: 1, rules: ['loop'], done: ['never-ending'], current: 'never-ending', spells: {} } }); await click(old, 'Choose'); ok(await old.locator('.btn[disabled]').count() === 5, 'an earlier player keeps what they had');
   },
+  async 'neutral announcement and hidden room controls'(b) {
+    for (const size of [[1280,720], [390,844], [844,390]]) {
+      const p = await open(b, {size, prefs: {...quiet, scan:{mode:'manual'}}});
+      await choose(p,'Play'); await choose(p,'Menu'); await choose(p,'Main menu'); await choose(p,'Credits');
+      ok(await p.textContent('#announcer') === 'Credits.', 'page announcement survives opening at blank ' + size);
+      ok(await p.locator('#strip').isHidden(), 'spell strip is not visible behind Credits ' + size);
+      ok(await p.getByRole('list',{name:'The spell'}).count() === 0, 'spell strip is absent from accessible roles ' + size);
+      ok(await p.getByRole('button',{name:/Gap/}).count() === 0, 'no stale spell control is accessible ' + size);
+      await tap(p,'Space'); ok(await p.textContent('#announcer') === 'Back', 'Back announced ' + size);
+      await tap(p,'Space'); ok(await lit(p) === null, 'deliberate blank remains ' + size);
+      ok((await p.textContent('#announcer')).includes('Nothing highlighted.'), 'blank replaces last label ' + size);
+      await tap(p,'Enter'); ok(await title(p)==='Credits', 'Select at blank remains inert ' + size);
+      await tap(p,'Space'); await tap(p,'Enter'); ok(await title(p)==='Broom, Stop!', 'Back still works ' + size);
+      await p.context().close();
+    }
+  },
+  async 'Hub explicit Pause safety'(b) {
+    const p = await open(b,{url: URL+'switch/',prefs:null}), f=p.frame({url:/index\.html/});
+    await f.waitForSelector('.btn'); await p.waitForTimeout(400);
+    ok(/Parked/.test(await f.textContent('#scan-status')), 'starts parked');
+    await f.locator('h1').focus(); await tap(p,'Space');
+    ok((await f.locator('.scan-hi').innerText()).startsWith('Play'), 'Pause resumes at first choice');
+    await tap(p,'Space');
+    ok(await f.textContent('h1')==='Broom, Stop!' && await f.locator('.scan-paused').count()===1, 'first active Pause cannot choose');
+    await tap(p,'Enter'); await f.waitForFunction(()=>document.body.classList.contains('room'));
+    ok((await f.textContent('h1')).startsWith('Room 1'), 'Select alone chooses while paused');
+    await p.context().close();
+  },
   async 'inside a hub'(b) {
     const p = await open(b, { url: URL + 'tools/hub-fixture.html', prefs: null }), f = p.frame({ url: /index\.html/ }); await p.waitForTimeout(400);
     ok(await f.evaluate(() => document.documentElement.classList.contains('hc') && getComputedStyle(document.documentElement).getPropertyValue('--highlight').trim() === '#3fe0ff'), 'the hub\'s display settings are used');
