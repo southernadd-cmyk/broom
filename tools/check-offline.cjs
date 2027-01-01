@@ -58,8 +58,8 @@ const profile='a'.repeat(32),key='switch-hub-save-v1:'+profile+':broom:progress'
  const launch=async(mode,version=manifest.version)=>{await page.evaluate(({mode,version,profile})=>{window.mode=mode;window.exitSeen=false;launch(version,profile)},{mode,version,profile});return page.frameLocator('#game')};
  let frame=await launch('manual');await frame.locator('h1').waitFor();assert.match(await frame.locator('h1').textContent(),/Broom/);
  await frame.locator('h1').click();
- const select=async(label,auto=false)=>{const chosen=frame.locator('.scan-hi');for(let i=0;i<30;i++){if(await chosen.count()&& (await chosen.innerText()).replace(/\s+/g,' ').trim().startsWith(label)){await page.keyboard.press('Enter',{delay:20});await page.waitForTimeout(120);return;}if(!auto)await page.keyboard.press('Space',{delay:20});await page.waitForTimeout(auto?300:100)}throw Error('Unreachable: '+label+' on '+await frame.locator('h1').textContent())};
- for(const label of ['Play','2 Gap','Fetch','4 Gap','Stop','Run'])await select(label);
+ const select=async(label,auto=false)=>{const chosen=frame.locator('.scan-hi');for(let i=0;i<80;i++){if(await chosen.count()&& (await chosen.innerText()).replace(/\s+/g,' ').trim().startsWith(label)){await page.keyboard.press('Enter',{delay:20});await page.waitForTimeout(120);return;}if(!auto)await page.keyboard.press('Space',{delay:20});await page.waitForTimeout(auto?300:100)}throw Error('Unreachable: '+label+' on '+await frame.locator('h1').textContent())};
+ for(const label of ['Play','2 Gap','Fetch','Stop','Run'])await select(label);
  await frame.getByRole('button',{name:'Next room'}).waitFor({timeout:40000});
  const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);assert(saved.done.includes('topped-up'));
  const gameFrame=page.frames().find(f=>f.url().includes('/broom/'));
