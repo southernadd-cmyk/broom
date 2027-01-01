@@ -9,7 +9,7 @@ const [dir, gameId, ...roots] = process.argv.slice(2);
 if (!dir || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(gameId) || !roots.length) throw Error('Usage: generator SITE GAME_ID runtime paths');
 const site = path.resolve(dir);
 const files = new Map();
-const safe = rel => rel.split('/').every(x => /^[A-Za-z0-9_.-]+$/.test(x) && x !== '.' && x !== '..' && !x.startsWith('.'));
+const safe = rel => rel.split('/').every(x => /^[A-Za-z0-9_. -]+$/.test(x) && x !== '.' && x !== '..' && !x.startsWith('.'));
 const allowed = rel => !/(^|\/)(?:tests?|node_modules|tools|scripts|saves?|private)(\/|$)/i.test(rel) &&
   !/\.(?:zip|rar|7z|tar|gz|map|log)$/i.test(rel) &&
   !/(^|\/)offline-(?:manifest\.json|worker\.js|installed\.json)$/.test(rel);
