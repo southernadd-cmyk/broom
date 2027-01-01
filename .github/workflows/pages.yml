@@ -24,7 +24,9 @@ jobs:
       - run: npx playwright install --with-deps chromium --only-shell
       - run: CHECK_ONLY='neutral announcement|Hub explicit Pause safety|advanced practice|master challenges|workshop lectern|Pause during the result animation|the highlight is always plain|every screen fits at 1280x720' node tools/check-browser.cjs .
       # Only what the game needs is published.
-      - run: mkdir site && cp -r index.html favicon.svg cover.webp hub.config.json css js assets CREDITS.md site/
+      - run: mkdir site && cp -r index.html favicon.svg cover.webp hub.config.json css js assets CREDITS.md offline-worker.js site/
+      - run: node tools/generate-offline-manifest.cjs site broom index.html favicon.svg cover.webp hub.config.json css js assets CREDITS.md
+      - run: node tools/check-offline.cjs site
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:
