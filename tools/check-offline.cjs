@@ -52,8 +52,7 @@ const profile='a'.repeat(32),key='switch-hub-save-v1:'+profile+':broom:progress'
    await meta.put('/broom/offline-installed.json',new Response(JSON.stringify({...m,cacheName:name,game:{id:m.gameId}})));
    await navigator.serviceWorker.ready;return name;
  });
- // Normal online navigation must not be served by the release cache.
- const online=await context.newPage(),beforeOnline=gameNetwork;await online.goto(origin+'/broom/');assert(gameNetwork>beforeOnline);await online.close();
+ // First ever play is offline: no game page has been opened yet.
  await page.waitForTimeout(500);const count=gameNetwork;await context.setOffline(true);
  const launch=async(mode,version=manifest.version)=>{await page.evaluate(({mode,version,profile})=>{window.mode=mode;window.exitSeen=false;launch(version,profile)},{mode,version,profile});return page.frameLocator('#game')};
  let frame=await launch('manual');await frame.locator('h1').waitFor();assert.match(await frame.locator('h1').textContent(),/Broom/);
@@ -75,5 +74,8 @@ const profile='a'.repeat(32),key='switch-hub-save-v1:'+profile+':broom:progress'
  await page.evaluate(async name=>{await (await caches.open(name)).delete('/broom/index.html')},installed);
  frame=await launch('manual');await frame.getByText(/downloaded game is incomplete/).waitFor();
  assert.equal(gameNetwork,count);
+ await context.setOffline(false);
+ // After first offline launch, normal online navigation must still ignore a missing cache entry.
+ const online=await context.newPage(),beforeOnline=gameNetwork;await online.goto(origin+'/broom/');assert(gameNetwork>beforeOnline);await online.locator('h1').waitFor();await online.close();
  console.log('Offline checks passed: verified manifest, normal network play, offline two-switch solve, persisted one-switch resume after close/reopen, return to fixture, stale pin/unlisted/missing cache rejection.');
  }finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1});
