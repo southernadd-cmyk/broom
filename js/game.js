@@ -86,7 +86,13 @@
     if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); item.el.scrollIntoView({ block: 'nearest' }); }
     document.body.classList.toggle('idle', !item);
     const scanText = item ? item.label : s.parked ? 'Parked. Press your switch to start scanning.' : neutralText();
-    $('scan-status').textContent = [scanText, speech.offlineNotice()].filter(Boolean).join(' · ');
+    const voiceNotice = speech.offlineNotice();
+    $('scan-status').textContent = [scanText, voiceNotice].filter(Boolean).join(' · ');
+    // The title's notices are in the menu layout, not floating over its heading.
+    // Reserve the same neutral line during scanning so choices never move.
+    $('title-scan-status').textContent = s.parked ? 'Parked. Press your switch to start scanning.' : neutralText();
+    $('title-voice-status').textContent = voiceNotice;
+    $('title-voice-status').hidden = !voiceNotice;
   }
 
   // ── Showing a screen ──────────────────────────────────────
