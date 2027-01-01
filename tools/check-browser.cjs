@@ -10,8 +10,12 @@ const PORT = Number(process.env.CHECK_PORT) || 8155, URL = `http://localhost:${P
 const quiet = { voice: { enabled: false }, audio: { effects: false } };
 const solved = (n, spells = {}) => ({ version: 1, rules: ['loop', 'mirror'], done: ROOMS.slice(0, n).map(r => r.id), current: ROOMS[Math.min(n, ROOMS.length - 1)].id, spells });
 
-async function open(browser, { size = [1280, 720], prefs = quiet, progress, master, practice, display, motion = 'reduce', url = URL } = {}) {
+async function open(browser, { size = [1280, 720], prefs = quiet, progress, master, practice, display, motion = 'reduce', url = URL, localVoice = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion: motion }), page = await ctx.newPage();
+  if (localVoice) await page.addInitScript(() => {
+    Object.defineProperty(speechSynthesis,'getVoices',{value:()=>[{name:'Test local voice',lang:'en-GB',localService:true}]});
+    Object.defineProperty(speechSynthesis,'speak',{value:u=>setTimeout(()=>u.onend?.(),5)});
+  });
   page.on('pageerror', e => ok(false, 'page error: ' + e.message)); page.on('console', m => { if (m.type() === 'error') ok(false, 'console: ' + m.text()); });
   await page.goto(URL + 'favicon.svg'); await page.evaluate(s => { for (const k in s) if (s[k]) localStorage.setItem('broom-' + k, JSON.stringify(s[k])); }, { prefs, progress, master, practice, display });
   await page.goto(url); await page.evaluate(() => document.fonts.ready); if (url === URL) await page.waitForSelector('.btn');
@@ -36,6 +40,29 @@ const strip = p => p.evaluate(() => [...document.querySelectorAll('#strip b')].m
 const ran = async p => { await p.waitForFunction(() => !document.querySelector('#choices').textContent.startsWith('Pause'), null, { timeout: 40000 }); await p.waitForTimeout(500); };
 
 const jobs = {
+  async 'main menu offline notices and seven choices fit'(b) {
+    for (const size of [[1752,720],[1752,690],[1595,650],[1404,566],[1280,666],[853,372],[390,790],[360,586]]) for (const text of [false,true]) {
+      for (const offline of [false,true]) {
+        const p=await open(b,{size,display:{text},progress:solved(19),prefs:{...quiet,scan:{mode:'manual'}},url:URL+(offline?'?hubOffline=1':''),localVoice:true});
+        await p.waitForSelector('.btn');
+        const layout=()=>p.evaluate(()=>{
+          const box=e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right}};
+          const items=[...document.querySelectorAll('#choices button')], selectors=['#screen-title','#title-scan-status','#body',...items.map(e=>'[data-action="'+e.dataset.action+'"]')];
+          if(!document.getElementById('title-voice-status').hidden)selectors.splice(2,0,'#title-voice-status');
+          const boxes=selectors.map(s=>box(document.querySelector(s)));
+          return {boxes,ids:items.map(e=>e.dataset.action).join(' '),label:items[0].innerText,voice:document.getElementById('title-voice-status').innerText,oldBar:getComputedStyle(document.getElementById('bar')).display,overlap:boxes.some((a,i)=>boxes.slice(i+1).some(b=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1)),clipped:[...items,document.querySelector('h1'),document.querySelector('#title-notices')].some(e=>e.scrollWidth>e.clientWidth+1)};
+        });
+        const before=await layout(), tag=size.join('x')+(text?' large':'')+(offline?' offline':' online');
+        ok(before.ids==='play rooms practice how settings credits exit'&&before.label==='Continue: room 20','unchanged menu and save at '+tag);
+        ok(before.boxes.every(r=>r.top>=-1&&r.bottom<=size[1]+1&&r.left>=-1&&r.right<=size[0]+1)&&!before.overlap&&!before.clipped,'title, notices and all seven choices fit '+tag);
+        ok(before.oldBar==='none','old overlay is not visible '+tag);
+        ok(offline?before.voice==='Offline device voice (may vary)':before.voice==='','correct voice notice '+tag);
+        await tap(p,'Enter');ok(await title(p)==='Broom, Stop!'&&await lit(p)===null,'blank Select stays neutral '+tag);
+        await tap(p,'Space');const after=await layout();ok(await lit(p)==='Continue: room 20'&&JSON.stringify(before.boxes)===JSON.stringify(after.boxes),'first Next highlights Continue without layout movement '+tag);
+        await p.context().close();
+      }
+    }
+  },
   async 'workshop lectern preserves choices and board'(b) {
     for (const size of [[1366,768],[1280,720],[853,426],[390,844],[320,568]]) {
       const p = await open(b,{size,prefs:{...quiet,scan:{mode:'manual'}}});
