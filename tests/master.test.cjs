@@ -7,22 +7,27 @@ const answers={
  'master-two-trips':'fetch right pour left fetch left pour stop',
  'master-scenic-route':'right fetch left left pour right pour stop',
  'master-too-full':'pour left fetch right right fetch pour stop',
+ 'master-never-ending':'pour left right fetch left',
+ 'master-upside-down':'fetch left pour left fetch pour stop',
+ 'master-two-jobs':'fetch pour right left fetch right',
+ 'master-last-word':'right fetch left fetch pour right',
 };
 test('master variants are real, different and uniquely solvable extensions, not campaign mutations',()=>{
   const prior=JSON.stringify(ROOMS);
-  assert.equal(MASTER_ROOMS.length,4);assert.deepEqual(MASTER_ROOMS.map(r=>r.id),Object.keys(answers));
+  assert.equal(MASTER_ROOMS.length,8);assert.deepEqual(MASTER_ROOMS.map(r=>r.id),Object.keys(answers));
   for(const r of MASTER_ROOMS){
     const base=ROOMS.find(q=>q.id===r.source);
     assert.ok(base);assert.notEqual(r.id,base.id);
     assert.equal(r.loop,base.loop);assert.equal(r.spell.length,base.spell.length);
-    assert.equal(R.gaps(r).length,R.gaps(base).length+1);
+    assert.equal(R.gaps(r).length,R.gaps(base).length+(MASTER_ROOMS.indexOf(r)<4?1:0));
     assert.notDeepEqual(r.lanes,base.lanes);
     assert.deepEqual(r.lanes.map(l=>l.tiles),base.lanes.map(l=>l.tiles));
     const solved=solve(r);
     assert.deepEqual(solved.answers,[answers[r.id]],r.id);assert.ok(solved.uneven>=2);
     assert.notEqual(answers[r.id],original[base.id],r.id);
+    if (r.loop) assert.ok(solved.rounds >= 2, 'loop exercises take multiple rounds');
     const check=R.newTest(r,original[base.id].split(' '));
-    for(let i=0;i<r.spell.length&&!check.state.outcome;i++)R.stepTest(check);
+    while(!check.state.outcome && !check.last?.repeated && R.stepTest(check));
     assert.notEqual(check.state.outcome,'win',r.id+' original solution no longer works');
     const t=R.newTest(r,answers[r.id].split(' '));while(R.stepTest(t));
     assert.equal(t.state.outcome,'win');

@@ -367,19 +367,26 @@
         }), { id: 'back', label: 'Back', act: back },
       ] });
   }
-  function showMaster(back, keepId = null) {
+  function showMaster(back, keepId = null, page = null) {
     const opened = MASTER_ROOMS.filter(masterOpen);
     const found = MASTER_ROOMS.find(r => masterOpen(r) && !masterProgress.done.includes(r.id)) || opened[0];
+    const size = 4, pages = Math.ceil(MASTER_ROOMS.length / size);
+    if (page === null) page = Math.floor(Math.max(0, MASTER_ROOMS.findIndex(r => r.id === (keepId || found?.id))) / size);
+    const visible = MASTER_ROOMS.slice(page * size, (page + 1) * size);
+    const local = visible.find(r => masterOpen(r) && !masterProgress.done.includes(r.id)) || visible.find(masterOpen);
+    const nav = page + 1 < pages ? 'Next challenges' : 'Previous challenges';
+    const pageWords = 'Page ' + (page + 1) + ' of ' + pages + '.';
     show({ title: 'Master challenges', wide: true, rooms: true,
-      say: 'Master challenges. Changed starting places and more missing words. Solve the original room to unlock each challenge.',
-      paragraphs: [{ note: masterProgress.done.length + ' of ' + MASTER_ROOMS.length + ' solved. Solve the original room to unlock each challenge. Your story progress stays separate.' }],
-      keepId: keepId || found?.id || 'back', choices: [
-        ...MASTER_ROOMS.map((r, i) => {
-          const open = masterOpen(r), done = masterProgress.done.includes(r.id), source = ROOMS.findIndex(q => q.id === r.source) + 1;
+      say: 'Master challenges. ' + pageWords + ' Solve the original room to unlock each challenge.',
+      paragraphs: [{ note: masterProgress.done.length + ' of ' + MASTER_ROOMS.length + ' solved. ' + pageWords + ' Solve the original room to unlock each challenge.' }],
+      keepId: keepId || local?.id || 'page', choices: [
+        ...visible.map((r, index) => {
+          const i = page * size + index, open = masterOpen(r), done = masterProgress.done.includes(r.id), source = ROOMS.findIndex(q => q.id === r.source) + 1;
           const note = !open ? 'Solve room ' + source : done ? 'Solved ✓' : 'To do';
           return { id:r.id, label:r.name, note, speak:r.name + '. ' + note.replace(' ✓',''), disabled:!open, solved:done,
             picture:previewRoom(r,i), act:()=>enterMaster(i) };
-        }), { id:'back', label:'Back', act:back },
+        }), { id:'page', label:nav, act:()=>showMaster(back, null, page === 0 ? 1 : 0) },
+        { id:'back', label:'Back', act:back },
       ] });
   }
   function showChapter(c, back) {

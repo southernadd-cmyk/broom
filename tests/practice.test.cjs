@@ -14,9 +14,9 @@ function allAnswers(room){
   visit(0);return results;
 }
 test('both practice rooms are independent and each has one solution',()=>{
-  assert.equal(ROOMS.length,42);assert.equal(MASTER_ROOMS.length,4);assert.equal(PRACTICE_ROOMS.length,2);
+  assert.equal(ROOMS.length,42);assert.equal(MASTER_ROOMS.length,8);assert.equal(PRACTICE_ROOMS.length,2);
   const [loop,mirror]=PRACTICE_ROOMS;
-  assert.equal(new Set([...ROOMS,...MASTER_ROOMS,...PRACTICE_ROOMS].map(r=>r.id)).size,48);
+  assert.equal(new Set([...ROOMS,...MASTER_ROOMS,...PRACTICE_ROOMS].map(r=>r.id)).size,52);
   assert.equal(loop.loop,true);assert.ok(!R.wordsFor(loop).includes('stop'));
   assert.deepEqual(allAnswers(loop),[{spell:['left','fetch','right','pour'],steps:8}]);
   assert.equal(mirror.lanes[1].mirror,true);assert.equal(mirror.lanes[0].mirror,undefined);
