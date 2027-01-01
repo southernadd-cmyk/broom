@@ -79,7 +79,9 @@ const jobs = {
     await choose(p,'Choose a room'); await choose(p,'Master challenges');
     ok(await title(p) === 'Master challenges','Master menu reachable by switches');
     ok(await p.locator('.btn[disabled]').count() === 3,'only mastered original room unlocked');
-    await choose(p,'A different delivery'); ok(await title(p)==='Master: A different delivery','Master room opens');
+    await choose(p,'Next challenges');
+    ok(await p.locator('.btn[disabled]').count() === 4,'advanced variants are locked before their original rooms');
+    await choose(p,'Previous challenges'); await choose(p,'A different delivery'); ok(await title(p)==='Master: A different delivery','Master room opens');
     ok(await strip(p)==='Gap Right Gap Gap Gap Stop','one extra sealed word removed');
     await choose(p,'1 Gap'); await choose(p,'Right');
     await p.reload(); await p.waitForSelector('.btn'); await choose(p,'Choose a room'); await choose(p,'Master challenges'); await choose(p,'A different delivery');
@@ -107,10 +109,49 @@ const jobs = {
       ok(await q.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1),'chapter menu fits '+size);
       await click(q,'Master challenges');
       const fits=await q.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('.btn')].every(e=>e.getBoundingClientRect().bottom<=innerHeight+1));
-      ok(fits,'Master menu fits '+size); await click(q,'A different delivery');
+      ok(fits,'Master menu fits '+size);
+      await click(q,'Next challenges');
+      ok(await q.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('.btn')].every(e=>e.getBoundingClientRect().bottom<=innerHeight+1&&e.scrollWidth<=e.clientWidth+1)), 'advanced Master menu fits '+size+' large text '+text);
+      await click(q,'Previous challenges'); await click(q,'A different delivery');
       ok(await q.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1),'Master room fits '+size);
       await q.context().close();
     }
+  },
+  async 'advanced master challenges campaign and save isolation'(b) {
+    const campaign=solved(42,FULL), id='master-last-word', answer=['right','fetch','left','fetch','pour','right'];
+    const master={version:1,done:['master-staggered'],spells:{'master-staggered':['right','right','pour','left','pour','stop']}};
+    const p=await open(b,{progress:campaign,master,prefs:{...quiet,scan:{mode:'manual'}}});
+    const original=JSON.stringify(await saved(p));
+    await choose(p,'Choose a room'); await choose(p,'Master challenges'); await choose(p,'Next challenges');
+    ok((await p.innerText('#choices')).includes('Across the workshop'),'second page exposes combined loop and mirror challenge');
+    await choose(p,'Across the workshop');
+    ok((await strip(p)).startsWith('Gap Gap Gap Gap Gap Gap Round 1'),'all six words missing');
+    ok(await p.locator('.lane .who').filter({hasText:'backwards'}).count()===1,'advanced challenge has mirrored Twig');
+    await choose(p,'1 Gap'); await choose(p,'Right');
+    await p.reload(); await p.waitForSelector('.btn');
+    await choose(p,'Choose a room'); await choose(p,'Master challenges'); await choose(p,'Next challenges'); await choose(p,'Across the workshop');
+    ok((await strip(p)).startsWith('Right Gap Gap Gap Gap Gap'),'new Master spell restored');
+    await choose(p,'2 Gap'); ok(await p.locator('#choices button').filter({hasText:'Stop'}).count()===0,'no Stop in loop variant');
+    for(const word of answer.slice(1)) await choose(p,LABEL[word]);
+    await choose(p,'Run'); await ran(p);
+    ok(await title(p)==='Master challenge solved!'&&(await strip(p)).includes('Round 2'),'combined variant solved through the game');
+    await choose(p,'Master challenges');
+    ok((await p.innerText('#body')).includes('Page 2 of 2'),'return stays on advanced page');
+    ok(/Solved/.test(await p.locator('.btn').filter({hasText:'Across the workshop'}).innerText()),'new Master shows solved');
+    const after=await p.evaluate(()=>JSON.parse(localStorage.getItem('broom-master')));
+    ok(after.done.includes(id)&&after.done.includes('master-staggered'),'new and prior challenge completions preserved');
+    ok(JSON.stringify(await saved(p))===original,'story save remains byte-for-byte unchanged');
+    await p.context().close();
+
+    const qAuto=await open(b,{size:[390,844],progress:campaign,
+      master:{...master,spells:{...master.spells,[id]:answer}},prefs:{...quiet,scan:{mode:'auto',interval:1000}}});
+    const autoChoose=async label=>{
+      await qAuto.waitForFunction(s=>document.querySelector('.scan-hi')?.innerText.replace(/\s+/g,' ').trim().startsWith(s),label,{timeout:20000});
+      await tap(qAuto,'Space');
+    };
+    await autoChoose('Choose a room'); await autoChoose('Master challenges'); await autoChoose('Next challenges'); await autoChoose('Across the workshop'); await autoChoose('Run'); await ran(qAuto);
+    ok(await title(qAuto)==='Master challenge solved!','one switch alone completes advanced Master');
+    await qAuto.context().close();
   },
   async 'advanced practice switch solve and isolated save'(b) {
     const campaign=solved(3,FULL), master={version:1,done:[],spells:{}};

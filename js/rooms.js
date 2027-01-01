@@ -154,11 +154,11 @@
       ['Bristle does something different in every one of the four rounds.', 'Words 1 and 3 are both Pour. At first, neither of them does anything.']),
   ];
   // Optional Master challenges use familiar lanes, but change one broom's
-  // starting situation and unseal an additional word. Their verified answers
-  // are different from the originals; no original room or chapter is changed.
+  // starting situation and, where possible, unseal an additional word. Their
+  // verified answers differ from the originals; no campaign room is changed.
   function master(source, name, unseal, which, start, full, story, hints) {
     const original = ROOMS.find(r => r.id === source);
-    const spell = original.spell.slice(); spell[unseal - 1] = null;
+    const spell = original.spell.slice(); if (unseal != null) spell[unseal - 1] = null;
     const lanes = original.lanes.map((l, i) => ({ ...l, tiles: l.tiles.map(t => ({...t})),
       ...(i === which ? { start, full } : {}) }));
     return { ...original, id: 'master-' + source, source, name, spell, lanes, story, hints };
@@ -176,6 +176,18 @@
     master('too-full', 'Not quite at the well', 6, 1, 3, false,
       'Twig is close to its well, but starts empty. Bristle still needs two buckets.',
       ['Bristle begins beside its tub. Twig needs its well before it can pour.', 'Word 6 is Fetch.']),
+    master('never-ending', 'Third time lucky', null, 0, 3, true,
+      'Bristle starts at the far end, already full. Twig needs three buckets, but Bristle must wait for its moment.',
+      ['Twig can pour in each round while Bristle gradually moves left towards its tub.', 'Word 1 is Pour.']),
+    master('upside-down', 'The other way up', null, 1, 1, false,
+      'Twig has turned up at its well with an empty bucket. It still hears the directions backwards.',
+      ['Fill Twig’s tub first. Bristle can move towards its well while Twig moves towards its tub.', 'Word 1 is Fetch.']),
+    master('two-jobs', 'A shift at the well', null, 1, 1, false,
+      'Twig starts empty beside its well and first tub. It must finish both jobs before Bristle has finished its three buckets.',
+      ['Twig can fill its first tub without moving, then reach its other tub in the next round.', 'Word 1 is Fetch.']),
+    master('last-word', 'Across the workshop', null, 0, 1, false,
+      'Bristle starts at its first tub with an empty bucket. Twig hears everything backwards and the spell never stops.',
+      ['Get Bristle to its well first. A later word brings it back to its first tub while Twig reaches its own well.', 'Word 1 is Right.']),
   ];
   // Two short, original practice rooms. They explain the advanced rules
   // early and have independent progress; no story chapter is unlocked here.
