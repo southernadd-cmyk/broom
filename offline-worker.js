@@ -32,7 +32,7 @@ async function pointer() {
   const p = await response.json();
   if (p.schemaVersion !== 1 || !gameIdPattern.test(p.gameId) || !hex.test(p.version) ||
       p.entry !== 'index.html' || p.cacheName !== 'switch-hub-offline-v1:' + p.gameId + ':' + p.version ||
-      !Number.isSafeInteger(p.totalBytes) || p.totalBytes <= 0) return null;
+      !Number.isSafeInteger(p.totalBytes) || p.totalBytes <= 0 || !Array.isArray(p.files)) return null;
   return p;
 }
 async function offline(request, pinned) {
@@ -40,7 +40,7 @@ async function offline(request, pinned) {
     const p = await pointer();
     if (!p || !hex.test(pinned) || pinned !== p.version || !(await caches.has(p.cacheName))) return unavailable();
     const url = snapshotPath(new URL(request.url), p.entry);
-    if (!url) return unavailable();
+    if (!url || !p.files.some(f => f && typeof f.path === 'string' && new URL(f.path.split('/').map(encodeURIComponent).join('/'), scope).href === url)) return unavailable();
     return await (await caches.open(p.cacheName)).match(url) || unavailable();
   } catch { return unavailable(); }
 }
