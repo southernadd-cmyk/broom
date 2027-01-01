@@ -61,7 +61,7 @@
     synth: window.speechSynthesis || null, Utterance: window.SpeechSynthesisUtterance || null,
     setTimer: (f, ms) => setTimeout(f, ms), clearTimer: id => clearTimeout(id),
     // Screen readers hear game messages through the live region when the game's own speech is off.
-    announce: text => { if (!voice.enabled) { const a = $('announcer'); a.textContent = ''; a.textContent = text; } },
+    announce: text => { if (!voice.enabled || speech.offlineNotice() === 'Offline speech unavailable') { const a = $('announcer'); a.textContent = ''; a.textContent = text; } },
   });
   const sound = BroomSound.createSound(audio);
   const hub = HubBridge.createBridge(window, scan, voice, {
@@ -85,7 +85,8 @@
     const item = s.items[s.index];
     if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); item.el.scrollIntoView({ block: 'nearest' }); }
     document.body.classList.toggle('idle', !item);
-    $('scan-status').textContent = item ? item.label : s.parked ? 'Parked. Press your switch to start scanning.' : neutralText();
+    const scanText = item ? item.label : s.parked ? 'Parked. Press your switch to start scanning.' : neutralText();
+    $('scan-status').textContent = [scanText, speech.offlineNotice()].filter(Boolean).join(' · ');
   }
 
   // ── Showing a screen ──────────────────────────────────────
@@ -440,7 +441,7 @@
   function showSettings(back, keepId = null, say = null) {
     const again = (id, said) => { savePrefs(); applyDisplay(); showSettings(back, id, said); };
     const voices = speech.voices(), cv = speech.currentVoice(), secs = Math.min(5, Math.max(1, Math.round(scan.interval / 1000))), plural = n => n + (n === 1 ? ' second' : ' seconds'), onOff = v => v ? 'On' : 'Off';
-    show({ title: 'Settings', wide: true, redraw: keepId !== null, keepId, say: say ?? 'Settings', paragraphs: hub.embedded ? [{ note: 'Auto scan, scan speed, speech and voice are shared with the hub.' }] : [], choices: [
+    show({ title: 'Settings', wide: true, redraw: keepId !== null, keepId, say: say ?? 'Settings', paragraphs: [...(hub.embedded ? [{ note: 'Auto scan, scan speed, speech and voice are shared with the hub.' }] : []), ...(speech.offlineNotice() ? [{ note: 'Offline play uses an available local device voice. Your saved voice is unchanged. Speech may not work on every device.' }] : [])], choices: [
       { id: 'auto', label: 'Auto scan: ' + (scan.mode === 'auto' ? hub.explicitBrake && scan.brake ? 'On, Select + Pause' : 'On, one switch' : 'Off, two switches'), act: () => {
         scan.mode = scan.mode === 'auto' ? 'manual' : 'auto'; hub.tellScan({ autoScan: scan.mode === 'auto' }); scanner.prefsChanged();
         again('auto', scan.mode === 'auto' ? hub.explicitBrake && scan.brake ? 'Auto scan on. Wait for your choice to be highlighted, then press your Select switch. Pause switch pauses or resumes.' : 'Auto scan on. Wait for your choice to be highlighted, then press your switch.' : 'Auto scan off. Next switch moves the highlight; Select switch chooses.');
