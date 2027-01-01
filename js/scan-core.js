@@ -6,11 +6,11 @@
 //   Enter does nothing there.
 // - Choices act when the switch is released, never on the press.
 // - Two switches: a Space release steps forward; holding Space steps backwards once per scan interval.
-// - One switch (Auto Scan): the highlight moves by itself and either switch chooses. Space freezes the
-//   scan the moment it goes down and chooses when it comes up. Only once the select switch has been
-//   used, which shows a second switch is there, does Space become the pause switch: a short release
-//   stays paused, and a second tap, or releasing a long hold, resumes after a full interval. Any
-//   switch resumes a parked scan without choosing. (switch hub accessibility.md §2, as Nightingale does.)
+// - Auto Scan: the Switch Game Hub configures one switch or Select + Pause explicitly. Its Pause
+//   switch never chooses, even before the first use of Select. Standalone and legacy hosts retain the
+//   old Space-to-choose fallback until the select switch has been used. A short Pause release stays
+//   paused; a second tap or a long hold resumes after a full interval. Any switch resumes a parked
+//   scan without choosing. (switch hub accessibility.md §2.)
 // - A press that began before the screen it ends on appeared belongs to the screen before: it is
 //   ignored, so a press meant for Pause can never choose something on the screen that follows.
 // - Parking: Off, Park when chosen (Enter on the blank parks), or Auto park after 1, 2 or 3 full
@@ -35,6 +35,8 @@
 
   // opts:
   //   prefs       the live scan preferences object (read on every use, so changes apply at once)
+  //   explicitBrake  true for the Switch Game Hub, whose spaceBrake setting specifies actual roles
+  //   neutral()   report a transition to the silent blank stop without speech or a new scan stop
   //   now()       current time in ms
   //   setTimer(fn, ms) / clearTimer(id)
   //   speak(text, done)   speak a choice label (or "Park"); call done() when it has finished, failed
@@ -65,7 +67,7 @@
     }
     // Draw the highlight, then speak the choice's label (or `text`). With Wait for Speech on, the
     // next automatic step waits for the label to finish, then a full interval.
-    function show(text) {
+    function show(text, neutral = false) {
       const t = ++ticket;
       render();
       const item = st.items[st.index];
@@ -76,6 +78,7 @@
         opts.speak(words, () => { if (t !== ticket) return; st.waiting = false; schedule(); });
         if (!P.wait) schedule();
       } else {
+        if (neutral && opts.neutral) opts.neutral();
         st.waiting = false;
         schedule();
       }
@@ -112,7 +115,7 @@
       st.index = id === null ? -1 : st.items.findIndex(it => it.id === id);
       if (st.parked) { render(); return; }
       if (say !== null && st.index >= 0) show(say);
-      else { render(); if (say && opts.say) opts.say(say); schedule(); }
+      else { render(); if (say && opts.say) opts.say(say); else if (current && st.index < 0 && opts.neutral) opts.neutral(); schedule(); }
     }
 
     function advance() {
@@ -122,7 +125,7 @@
         st.index = -1; st.loops++;
         if (auto() && P.parking === 'auto' && st.loops >= P.parkLoops) { park(true); return; }
         // Passing the blank: silent with parking off; "Park" with parking on.
-        show(auto() && P.parking !== 'off' ? 'Park' : null);
+        show(auto() && P.parking !== 'off' ? 'Park' : null, true);
         return;
       }
       show();
@@ -130,7 +133,7 @@
     function back() {
       if (!st.items.length || st.parked || st.braked) return;
       st.index = st.index < 0 ? st.items.length - 1 : st.index - 1;
-      show();
+      show(undefined, st.index < 0);
     }
     function select() {
       if (st.parked) { st.parked = false; st.loops = 0; st.index = 0; st.braked = false; show(); return; }
@@ -171,11 +174,10 @@
         if (st.parked) { press.consume = true; st.parked = false; st.loops = 0; st.index = 0; show(); return true; }
         if (!st.items.length || st.index < 0) { press.consume = true; return true; }
         if (st.braked) { press.resume = true; return true; }
-        // One switch must always be able to choose with it. Space pauses only once the select switch
-        // has been used, which shows the player has two switches. Until then Space is the one switch:
-        // the press freezes the highlight where the player saw it, and the release chooses.
+        // The Hub sends the actual Pause setting. Never infer its role from presses. Standalone and
+        // older hosts do not specify the input role, so retain their old single-switch fallback.
         st.braked = true; stop(); render();
-        if (!(P.brake && selectSeen)) press.select = true;
+        if (!(P.brake && (opts.explicitBrake || selectSeen))) press.select = true;
         return true;
       }
       press.reversed = false;
@@ -204,7 +206,7 @@
       if (!press || press.rejected) return true;
       lastAccepted.Space = now;
       if (auto()) {
-        if (press.select) { if (fresh(press)) select(); else resume(); return true; }
+        if (press.select) { if (fresh(press) && !(opts.explicitBrake && P.brake)) select(); else resume(); return true; }
         if (!press.consume && (press.resume || now - press.at >= HOLD_MS)) resume();
         return true;
       }

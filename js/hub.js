@@ -52,6 +52,10 @@
   // win: the window. handlers: {onSettings(), onDisplay(display)}. Returns the bridge.
   function createBridge(win, scan, voice, handlers) {
     const embedded = !!win.parent && win.parent !== win;
+    // Only our same-origin Hub's protocol derives spaceBrake from a deliberately chosen
+    // input role. Benny's Hub and standalone play retain their legacy behaviour.
+    let explicitBrake = false;
+    try { explicitBrake = embedded && win.parent.location.origin === win.location.origin && /\/switch\/(index\.html)?$/.test(win.parent.location.pathname); } catch (_) {}
     let origin = null;
     if (embedded) { try { origin = new URL(win.document.referrer).origin; } catch (_) { origin = null; } }
     let display = {};
@@ -91,7 +95,7 @@
     }
 
     return {
-      embedded,
+      embedded, explicitBrake,
       start,
       request,
       get display() { return display; },

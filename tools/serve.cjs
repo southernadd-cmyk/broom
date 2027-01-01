@@ -5,6 +5,8 @@ const root = path.resolve(__dirname, '..'), port = Number(process.argv[2]) || 81
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.data': 'application/octet-stream' };
 http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  // The scanner's explicit Pause protocol is recognised only at the Hub's actual path.
+  if (p === '/switch/') p = '/tools/hub-fixture.html';
   if (p.endsWith('/')) p += 'index.html';
   const file = path.join(root, p);
   if (!file.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }

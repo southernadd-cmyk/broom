@@ -69,17 +69,23 @@
     onDisplay() { applyDisplay(); },
   });
   const scanner = ScanCore.createScanner({
-    prefs: scan, now: () => performance.now(), setTimer: (f, ms) => setTimeout(f, ms), clearTimer: id => clearTimeout(id),
+    prefs: scan, explicitBrake: hub.explicitBrake, neutral: announceNeutral, now: () => performance.now(), setTimer: (f, ms) => setTimeout(f, ms), clearTimer: id => clearTimeout(id),
     speak: (text, done) => speech.speak(text, done), say: text => speech.speak(text), render: drawHighlight, isHidden: () => document.hidden,
   });
   // A long reading: Auto Scan waits for it, and any choice made meanwhile ends it.
   const speakHeld = text => { scanner.hold(); speech.speak(text, () => scanner.release()); };
+  const neutralText = () => scan.mode === 'auto' ? 'Nothing highlighted. Wait for the highlight.' : 'Nothing highlighted. Press your Next switch to move.';
+  function announceNeutral() {
+    // A silent blank stop must not keep the last control in the live region. Do not call speech:
+    // a blank stop is deliberately silent, and must not interrupt a screen or Park announcement.
+    const a = $('announcer'); a.textContent = ''; if (!voice.enabled) a.textContent = neutralText();
+  }
   function drawHighlight(s) {
     for (const e of document.querySelectorAll('.scan-hi, .scan-paused')) e.classList.remove('scan-hi', 'scan-paused');
     const item = s.items[s.index];
     if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); item.el.scrollIntoView({ block: 'nearest' }); }
     document.body.classList.toggle('idle', !item);
-    $('scan-status').textContent = item ? item.label : s.parked ? 'Parked. Press your switch to start scanning.' : scan.mode === 'auto' ? 'Scanning' : 'Press your Next switch to scan';
+    $('scan-status').textContent = item ? item.label : s.parked ? 'Parked. Press your switch to start scanning.' : neutralText();
   }
 
   // ── Showing a screen ──────────────────────────────────────
@@ -435,9 +441,9 @@
     const again = (id, said) => { savePrefs(); applyDisplay(); showSettings(back, id, said); };
     const voices = speech.voices(), cv = speech.currentVoice(), secs = Math.min(5, Math.max(1, Math.round(scan.interval / 1000))), plural = n => n + (n === 1 ? ' second' : ' seconds'), onOff = v => v ? 'On' : 'Off';
     show({ title: 'Settings', wide: true, redraw: keepId !== null, keepId, say: say ?? 'Settings', paragraphs: hub.embedded ? [{ note: 'Auto scan, scan speed, speech and voice are shared with the hub.' }] : [], choices: [
-      { id: 'auto', label: 'Auto scan: ' + (scan.mode === 'auto' ? 'On, one switch' : 'Off, two switches'), act: () => {
+      { id: 'auto', label: 'Auto scan: ' + (scan.mode === 'auto' ? hub.explicitBrake && scan.brake ? 'On, Select + Pause' : 'On, one switch' : 'Off, two switches'), act: () => {
         scan.mode = scan.mode === 'auto' ? 'manual' : 'auto'; hub.tellScan({ autoScan: scan.mode === 'auto' }); scanner.prefsChanged();
-        again('auto', scan.mode === 'auto' ? 'Auto scan on. Wait for your choice to be highlighted, then press your switch.' : 'Auto scan off. Next switch moves the highlight; Select switch chooses.');
+        again('auto', scan.mode === 'auto' ? hub.explicitBrake && scan.brake ? 'Auto scan on. Wait for your choice to be highlighted, then press your Select switch. Pause switch pauses or resumes.' : 'Auto scan on. Wait for your choice to be highlighted, then press your switch.' : 'Auto scan off. Next switch moves the highlight; Select switch chooses.');
       } },
       { id: 'speed', label: 'Scan speed: ' + plural(secs), act: () => { const n = secs % 5 + 1; scan.interval = n * 1000; hub.tellScan({ scanInterval: scan.interval }); again('speed', 'Scan speed ' + plural(n)); } },
       { id: 'tts', label: 'Speech: ' + onOff(voice.enabled), act: () => { voice.enabled = !voice.enabled; if (!voice.enabled) speech.cancel(); hub.tellVoice({ ttsEnabled: voice.enabled }); again('tts', 'Speech ' + onOff(voice.enabled)); } },

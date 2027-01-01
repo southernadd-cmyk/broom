@@ -17,3 +17,18 @@ test('each hub player has their own progress, and a bad launch saves nothing', (
   assert.ok(data.has('switch-hub-save-v1:' + 'a'.repeat(32) + ':broom:progress'));
   for (const bad of [open('nonsense'), open('a'.repeat(32), '/elsewhere/')]) { assert.equal(bad.write('progress', {}), false); assert.equal(bad.read('progress'), null); }
 });
+
+
+test('explicit Pause protocol is restricted to the same-origin Switch Game Hub', () => {
+  const { createBridge } = require('../js/hub.js');
+  const bridge = (origin, pathname, alone = false) => {
+    const win = { document: { referrer: origin + pathname }, location: { origin: 'https://x' }, parent: { location: { origin, pathname } } };
+    if (alone) win.parent = win;
+    return createBridge(win, {}, {}, {});
+  };
+  assert.equal(bridge('https://x', '/switch/').explicitBrake, true);
+  assert.equal(bridge('https://x', '/switch/index.html').explicitBrake, true);
+  assert.equal(bridge('https://x', '/other/').explicitBrake, false);
+  assert.equal(bridge('https://other', '/switch/').explicitBrake, false);
+  assert.equal(bridge('https://x', '/switch/', true).explicitBrake, false);
+});
